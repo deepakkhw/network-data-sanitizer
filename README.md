@@ -15,6 +15,7 @@ This tool runs on your own PC. It replaces sensitive values in configs, show out
 | `snmp-server community MyS3cret RO` | `snmp-server community <SECRET_REMOVED_001> RO` |
 
 The fake addresses are different in every session. Subnet relationships are kept: two private subnets inside the same /16 are still inside the same /16 afterwards.
+<img width="1736" height="721" alt="Screenshot_30-12-2026_145147_127 0 0 1" src="https://github.com/user-attachments/assets/6fb624b9-b33b-4fe3-8572-1f8dba37e6c4" />
 
 ## Features
 
