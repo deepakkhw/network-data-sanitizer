@@ -1,32 +1,50 @@
 # Network Data Sanitizer
 
-**Beta (v0.4.0).** Ask an AI about your network configs without pasting the real values.
+**Beta (v0.4.0).** Clean your network configs, show outputs and logs before you share them with an AI or with vendor support.
 
-This tool runs on your own PC. It replaces sensitive values in configs, show outputs and logs with consistent fake ones, lets you check the result, then restores your real values in the AI's answer.
+This tool runs on your own PC and has two modes:
+
+- **For AI:** removes secrets and replaces addresses and names with consistent fake ones. It then restores your real values in the AI's answer.
+- **For TAC:** removes only the secrets, so the vendor's support engineer still sees the real network.
 
 > **It cannot promise that nothing leaks.** It catches the patterns it knows. Always read the sanitized text before you share it, and follow your company's rules on what may be shared.
 
-## Example
+## The two modes
 
-| Your config | What the AI sees |
-|---|---|
-| `hostname CORE-LAB-R1` | `hostname NODE_001` |
-| `ip address 10.20.30.1 255.255.255.0` | `ip address 10.143.87.1 255.255.255.0` |
-| `snmp-server community MyS3cret RO` | `snmp-server community <SECRET_REMOVED_001> RO` |
+| | For AI (default) | For TAC |
+|---|---|---|
+| Use it for | Asking an AI | A vendor support case |
+| Passwords, keys, SNMP communities, certificates | Removed | Removed |
+| Your own list of sensitive words | Removed | Removed |
+| IP addresses, AS numbers, MAC addresses | Replaced with fake ones | **Stay real** |
+| Hostnames, usernames, VLAN, VRF, ACL and policy names | Replaced with fake ones | **Stay real** |
+| Descriptions, comments and banners | Masked (you can turn this off) | **Stay real** |
+| Restoring real values in the answer | Yes, except secrets | Not needed |
 
-The fake addresses are different in every session. Subnet relationships are kept: two private subnets inside the same /16 are still inside the same /16 afterwards.
+> **Do not paste TAC output into an AI.** It shows the real network. Send it only to the vendor's support case, if your company allows that.
+
+### Example
+
+| Your config | For AI | For TAC |
+|---|---|---|
+| `hostname CORE-LAB-R1` | `hostname NODE_001` | `hostname CORE-LAB-R1` |
+| `ip address 10.20.30.1 255.255.255.0` | `ip address 10.143.87.1 255.255.255.0` | `ip address 10.20.30.1 255.255.255.0` |
+| `snmp-server community MyS3cret RO` | `snmp-server community <SECRET_REMOVED_001> RO` | `snmp-server community <SECRET_REMOVED_001> RO` |
+
+In For AI mode, the fake addresses are different in every session. Subnet relationships are kept: two private subnets inside the same /16 are still inside the same /16 afterwards.
+
 <img width="1736" height="721" alt="Screenshot_30-12-2026_145147_127 0 0 1" src="https://github.com/user-attachments/assets/6fb624b9-b33b-4fe3-8572-1f8dba37e6c4" />
 
 ## Features
 
-- One mapping across all files in a run, so the same device gets the same fake name everywhere
+- Two modes: For AI and For TAC
+- One mapping across all files in a run, so the same device gets the same fake name everywhere (For AI)
 - Passwords, keys and SNMP communities are removed and never restored
 - A leak check that blocks copying when a line looks suspicious
 - Side-by-side comparison with the original
-- Restores real values in the AI's answer, and warns about names and addresses the AI made up
-- Audit receipt with counts and file hashes, but no real values
+- Restores real values in the AI's answer, and warns about names and addresses the AI made up (For AI)
+- Audit receipt with the mode, counts and file hashes, but no real values
 - Web page and command line
-- TAC mode for vendor support cases: removes only the secrets and keeps real addresses and names (do not paste that output into an AI)
 - Listens on `127.0.0.1` only
 
 ## Supported vendors
@@ -58,9 +76,16 @@ python app.py
 
 Then open <http://127.0.0.1:8000>. Press **Ctrl+C** in the PowerShell window to stop.
 
+Choose **For AI** or **For TAC** under **Mode** in Step 1. On the command line, For AI is the default; add `--mode tac` for TAC:
+
+```powershell
+python cli.py sanitize router1.cfg --out-dir sanitized_out --mode tac
+```
+
 ## Known limits
 
-- The last number of every IPv4 address, subnet masks, VLAN IDs and interface names stay visible.
+- In For TAC mode, everything except secrets and your sensitive words stays visible.
+- In For AI mode, the last number of every IPv4 address, subnet masks, VLAN IDs and interface names stay visible.
 - The network design itself stays visible, and could identify a customer.
 - Names in ordinary text are only masked if you list them as sensitive words.
 
