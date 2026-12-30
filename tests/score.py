@@ -159,7 +159,7 @@ def score() -> Tuple[Dict[str, Row], List[Tuple[str, str, str]], Dict[str, int]]
 
 
 def as_table(rows: Dict[str, Row], other: Dict[str, int]) -> str:
-    """The table in README.md."""
+    """The score as a Markdown table."""
     out = ["| Vendor | Secrets | Removed | Export blocked | Leaked without a warning | Names | Masked | Normal lines | Blocked for no reason |",
            "|---|---|---|---|---|---|---|---|---|"]
     for vendor, r in rows.items():

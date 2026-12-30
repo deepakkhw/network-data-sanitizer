@@ -62,23 +62,6 @@ Secrets can remain in the output of an unsupported vendor without being flagged.
 
 More vendors are planned.
 
-## Test score
-
-`tests/leakset` holds made-up lines for each supported vendor. They run with every change. This is the score of this version:
-
-| Vendor | Secrets | Removed | Export blocked | Leaked without a warning | Names | Masked | Normal lines | Blocked for no reason |
-|---|---|---|---|---|---|---|---|---|
-| Cisco IOS / IOS-XE | 325 | 302 | 23 | 0 | 102 | 102 | 235 | 3 |
-| FortiGate | 192 | 177 | 15 | 0 | 63 | 63 | 171 | 0 |
-| Extreme EXOS | 175 | 167 | 8 | 0 | 97 | 97 | 192 | 0 |
-
-Unsupported vendors: 52 of 52 samples were recognised and blocked.
-
-- **Export blocked** means the secret is still there, but the line is flagged and nothing can be copied until you act.
-- No line in the set leaks without a warning in this version. Any that does is listed in [`known_gaps.txt`](tests/leakset/known_gaps.txt).
-- The people who wrote the rules also wrote these lines, so expect a lower score on real configs. On 106 new secret lines written after the rules, 4 leaked without a warning, and those were then added to the set.
-- A password that is an ordinary word, in a command the tool does not know, is not flagged.
-
 ## Install and run (Windows)
 
 You need [Python 3.12](https://www.python.org/downloads/). Download this repository, then open PowerShell in its folder.
