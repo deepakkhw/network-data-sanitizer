@@ -1,0 +1,2471 @@
+"""Deterministic, offline network data sanitizer (MVP - Standard mode).
+
+Supported MVP vendors:
+  - Cisco IOS / IOS-XE ("cisco_ios")
+  - FortiGate ("fortigate")
+  - Extreme EXOS ("exos")
+
+Standard mode changes network prefixes while keeping the last IPv4 octet
+unchanged. Private prefixes go through a keyed prefix-preserving permutation,
+so a /24 stays inside its /20 and its /16. No outbound network calls, no LLM calls, and no disk persistence.
+Secrets are never stored in the re-hydration map, logs, or audit metadata.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import ipaddress
+import re
+import secrets
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from bisect import bisect_right
+from functools import lru_cache
+from itertools import accumulate
+from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
+
+TOOL_VERSION = "0.3.0"
+
+AI_BUNDLE_NOTE = (
+    "NOTE FOR AI: This configuration bundle has been deterministically sanitized "
+    "(Standard mode). Do NOT rely on IP address ordering or numeric tie-breakers "
+    "(such as BGP tie-breakers, OSPF/BGP router ID election, or DR/BDR election), "
+    "because prefixes were permuted. You may compare secret placeholders "
+    "(<SECRET_REMOVED_NNN>) for equality/mismatch ONLY when they are NOT marked "
+    "UNCOMPARABLE (<SECRET_UNCOMPARABLE_NNN>). Default SNMP communities were "
+    "replaced with <DEFAULT_COMMUNITY_REMOVED>."
+)
+
+AI_ANSWER_DISCLAIMER = (
+    "DISCLAIMER: AI-generated answers are suggestions only. Always verify "
+    "commands, addresses, and logic against real devices before applying changes."
+)
+
+DEFAULT_COMMUNITIES = frozenset({"public", "private"})
+
+COMMON_WEAK_SECRETS = frozenset(
+    {
+        "admin",
+        "administrator",
+        "password",
+        "passwd",
+        "secret",
+        "cisco",
+        "fortinet",
+        "extreme",
+        "test",
+        "testing",
+        "default",
+        "network",
+        "snmp",
+        "read",
+        "write",
+        "public",
+        "private",
+        "1234",
+        "12345",
+        "123456",
+        "12345678",
+        "qwerty",
+        "changeme",
+        "welcome",
+        "root",
+        "enable",
+        "monitor",
+    }
+)
+
+# Well-known Cisco Type 7 Vigenere XOR key
+_CISCO_TYPE7_KEY = "dsfd;kfoA,.iyewrkldJKDHSUBsgvca69834ncxv9873254k;fg87"
+
+# Standard RFC 5737 TEST-NET blocks for public IPv4 mapping
+_PUBLIC_TEST_NET_PREFIXES: List[Tuple[int, int, int]] = [
+    (192, 0, 2),
+    (198, 51, 100),
+    (203, 0, 113),
+]
+
+# Placeholder constants
+_PH_SECRET_PREFIX = "SECRET_REMOVED"
+_PH_SECRET_UNCOMP_PREFIX = "SECRET_UNCOMPARABLE"
+_PH_DEFAULT_COMMUNITY = "<DEFAULT_COMMUNITY_REMOVED>"
+_PH_PRIV_KEY = "<PRIVATE_KEY_REMOVED>"
+_PH_CERT = "<CERTIFICATE_REMOVED>"
+
+# Regex building blocks
+_IPV4_RE = re.compile(r"(?<![\d.])((?:\d{1,3}\.){3}\d{1,3})(?!\d|\.\d)")
+_IPV6_RE = re.compile(
+    r"(?<![\w:])("
+    r"(?:[0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}"
+    r"|(?:[0-9A-Fa-f]{1,4}:){1,7}:"
+    r"|(?:[0-9A-Fa-f]{1,4}:){1,6}:[0-9A-Fa-f]{1,4}"
+    r"|(?:[0-9A-Fa-f]{1,4}:){1,5}(?::[0-9A-Fa-f]{1,4}){1,2}"
+    r"|(?:[0-9A-Fa-f]{1,4}:){1,4}(?::[0-9A-Fa-f]{1,4}){1,3}"
+    r"|(?:[0-9A-Fa-f]{1,4}:){1,3}(?::[0-9A-Fa-f]{1,4}){1,4}"
+    r"|(?:[0-9A-Fa-f]{1,4}:){1,2}(?::[0-9A-Fa-f]{1,4}){1,5}"
+    r"|[0-9A-Fa-f]{1,4}:(?::[0-9A-Fa-f]{1,4}){1,6}"
+    r"|:(?:(?::[0-9A-Fa-f]{1,4}){1,7}|:)"
+    r")(?![\w:]|\.\d)"
+)
+_LOOSE_IPV4_RE = re.compile(r"(?<!\d)((?:\d{1,3}\.){3}\d{1,3})(?!\d)")
+_MAC_RE = re.compile(
+    r"(?<![0-9A-Fa-f:])("
+    r"(?:[0-9A-Fa-f]{2}[:\-]){5}[0-9A-Fa-f]{2}"
+    r"|(?:[0-9A-Fa-f]{4}\.){2}[0-9A-Fa-f]{4}"
+    r")(?![0-9A-Fa-f:\-])"
+)
+_EMAIL_RE = re.compile(
+    r"(?<![A-Za-z0-9._%+\-])([A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,})(?![A-Za-z0-9.\-])"
+)
+
+_SAFE_PLACEHOLDER_PREFIXES = (
+    "<SECRET_REMOVED_",
+    "<SECRET_UNCOMPARABLE_",
+    "<DEFAULT_COMMUNITY_REMOVED>",
+    "<PRIVATE_KEY_REMOVED>",
+    "<CERTIFICATE_REMOVED>",
+)
+_ANY_PLACEHOLDER_RE = re.compile(r"(<[A-Z]+(?:_[A-Z]+)*(?:_\d{3,})?>)")
+
+# Token categories
+_OUR_PREFIX = {
+    "hostname": "NODE", "vrf": "VRF", "vlan_name": "VLAN", "acl": "ACL", "route_map": "RMAP",
+    "object": "OBJ", "policy": "POLICY", "domain": "DOMAIN", "username": "USER", "serial": "SERIAL",
+}
+_NAME_CATEGORIES = frozenset(_OUR_PREFIX)
+# These are not case-sensitive in practice: CORE-R1 and core-r1 are one device
+_FOLDED_CATEGORIES = frozenset({"hostname", "domain", "email"})
+# AS_TRANS and the last 16-bit ASN (well-known communities) carry no identity
+_RESERVED_ASNS = frozenset({23456, 65535})
+
+
+def decode_cisco_type7(cipher_text: str) -> Optional[str]:
+    """Decode a Cisco Type 7 obfuscated string. Return None if invalid."""
+    cipher_text = cipher_text.strip()
+    if len(cipher_text) < 4 or len(cipher_text) % 2 != 0:
+        return None
+    if not cipher_text[:2].isdigit():
+        return None
+    try:
+        seed = int(cipher_text[:2])
+        if seed > 52:
+            return None
+        hex_part = cipher_text[2:]
+        out_chars: List[str] = []
+        for idx in range(0, len(hex_part), 2):
+            byte_val = int(hex_part[idx : idx + 2], 16)
+            key_ord = ord(_CISCO_TYPE7_KEY[(seed + idx // 2) % len(_CISCO_TYPE7_KEY)])
+            out_chars.append(chr(byte_val ^ key_ord))
+        decoded = "".join(out_chars)
+        # Ensure result is printable ASCII
+        if not decoded or any(ord(c) < 32 or ord(c) > 126 for c in decoded):
+            return None
+        return decoded
+    except (ValueError, IndexError):
+        return None
+
+
+def _strip_quotes(val: str) -> str:
+    if len(val) >= 2 and val[0] == val[-1] and val[0] in ('"', "'"):
+        return val[1:-1]
+    return val
+
+
+@lru_cache(maxsize=65536)  # emptied after every run, so no address outlives it
+def _parse_ipv4(raw: str) -> Optional[ipaddress.IPv4Address]:
+    """Parse dotted decimal, tolerating leading zeros (010.001.001.001)."""
+    try:
+        return ipaddress.IPv4Address(bytes(int(p) for p in raw.split(".")))
+    except ValueError:
+        return None
+
+
+def _is_public_ipv4(ip: ipaddress.IPv4Address) -> bool:
+    return 0 < ip.packed[0] < 224 and not (ip.is_private or ip.is_loopback or ip.is_link_local)
+
+
+def _is_contiguous_netmask(ip: ipaddress.IPv4Address) -> bool:
+    val = int(ip)
+    if val == 0 or val == 0xFFFFFFFF:
+        return True
+    if not (val & 0x80000000):
+        return False
+    inv = (~val) & 0xFFFFFFFF
+    return (inv & (inv + 1)) == 0
+
+
+def _is_contiguous_wildcard(ip: ipaddress.IPv4Address) -> bool:
+    val = int(ip)
+    if val == 0:
+        return True
+    if val & 0x80000000:
+        return False
+    return (val & (val + 1)) == 0
+
+
+def _is_salted_or_encrypted(val: str) -> bool:
+    stripped = _strip_quotes(val.strip())
+    if stripped.upper().startswith("ENC "):
+        return True
+    # Cisco type 4/5/8/9, Linux MD5/SHA-256/SHA-512 crypt, EXOS encrypted
+    if re.match(r"^\$(?:1|5|6|8|9|14|2a|2b|2y)\$", stripped):
+        return True
+    return False
+
+
+def _normalize_asn(raw: str) -> Optional[Tuple[int, str]]:
+    """Parse asplain or asdot ASN into (int_value, 'asplain'|'asdot')."""
+    raw = raw.strip()
+    if "." in raw:
+        parts = raw.split(".")
+        if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
+            high, low = int(parts[0]), int(parts[1])
+            if 0 <= high <= 65535 and 0 <= low <= 65535:
+                val = high * 65536 + low
+                if 1 <= val <= 4294967294:
+                    return val, "asdot"
+        return None
+    if raw.isdigit():
+        val = int(raw)
+        if 1 <= val <= 4294967294:
+            return val, "asplain"
+    return None
+
+
+def _normalize_mac(raw: str) -> str:
+    return raw.replace(":", "").replace("-", "").replace(".", "").lower()
+
+
+def _is_placeholder_value(val: str) -> bool:
+    upper = val.upper()
+    return any(upper.startswith(p) for p in _SAFE_PLACEHOLDER_PREFIXES)
+
+
+@dataclass
+class ChangeRecord:
+    """Single row for the on-screen Change Summary (never written to receipt/bundle)."""
+
+    file_label: str
+    line_number: int
+    change_type: str
+    original: Optional[str]  # ALWAYS None for secrets
+    replacement: str
+    restorable: bool
+    needs_review: bool = False
+
+
+@dataclass
+class UnchangedRecord:
+    """Value deliberately left unchanged (masks, wildcards, multicast, link-local, VLAN IDs)."""
+
+    file_label: str
+    line_number: int
+    value_type: str
+    value: str
+
+
+@dataclass
+class LeakFinding:
+    """Single finding from post-sanitization leak check (never contains raw secret)."""
+
+    file_label: str
+    line_number: int
+    finding_type: str
+    detail: str
+
+
+@dataclass
+class LeakCheckResult:
+    passed: bool
+    findings: List[LeakFinding] = field(default_factory=list)
+
+
+@dataclass
+class SanitizedFile:
+    file_label: str
+    vendor: str
+    sha256: str
+    content: str
+    warnings: List[str] = field(default_factory=list)
+    # Original line number of each output line (removed blocks leave gaps)
+    line_numbers: List[int] = field(default_factory=list)
+
+
+@dataclass
+class SanitizationResult:
+    files: List[SanitizedFile]
+    session_map: "SessionMap"
+    changes: List[ChangeRecord]
+    unchanged: List[UnchangedRecord]
+    warnings: List[str]
+    leak_check: LeakCheckResult
+    ai_note: str = AI_BUNDLE_NOTE
+
+
+class SessionMap:
+    """In-memory bidirectional map for a single sanitization session.
+
+    Secrets NEVER enter this map. Only keyed HMAC digests of secrets are kept
+    for comparison; the raw values used for scrubbing are cleared by
+    `wipe_secret_buffers()` as soon as the leak check is done.
+    """
+
+    def __init__(self, session_key: Optional[bytes] = None) -> None:
+        self._key: bytes = session_key if session_key is not None else secrets.token_bytes(32)
+        self._reset()
+
+    def _reset(self) -> None:
+        # Bidirectional forward (real -> fake) and reverse (fake -> real) maps
+        self.forward: Dict[str, str] = {}
+        self.reverse: Dict[str, str] = {}
+        self.token_types: Dict[str, str] = {}  # fake -> category
+
+        # Category-specific forward maps for normalization & lookup
+        self.ip4_map: Dict[str, str] = {}
+        self.ip6_map: Dict[str, str] = {}
+        self.public_slash24_map: Dict[Tuple[int, int, int], Tuple[int, int, int]] = {}
+        self._free_test_nets: List[Tuple[int, int, int]] = list(_PUBLIC_TEST_NET_PREFIXES)
+        self._public_overflow_idx: int = 0
+        self.public_overflowed: bool = False
+        self.asn_map: Dict[int, int] = {}
+        self.asn_reverse: Dict[str, str] = {}
+        self.mac_map: Dict[str, str] = {}
+        self.kept_addresses: Set[str] = set()
+
+        # Prefix-preserving permutation: one keyed bit per tree node
+        self._flips: Dict[Tuple[str, int, int], int] = {}
+        self._permuted: Dict[Tuple[str, int], int] = {}  # finished results; used flips never change
+        self._v6_site_map: Dict[Tuple[int, int, int], int] = {}
+        self._v6_sites_used: Set[int] = set()
+
+        # Tokens: one per distinct string, whatever roles that string plays
+        self._name_tokens: Dict[str, str] = {}
+        self._folded_tokens: Dict[str, str] = {}
+        self._desc_tokens: Dict[str, str] = {}
+        self._counters: Dict[str, int] = {}
+        self._existing_tokens: Set[str] = set()
+        self._existing_asns: Set[int] = set()
+
+        # Metadata for truncated-name detection (non-secrets only)
+        self.known_hostnames: Dict[str, str] = {}  # original -> NODE_NNN
+        self.known_descriptions: Dict[str, str] = {}  # original -> <DESC_NNN>
+
+        # Secret tracking: digests persist, raw values are wiped after the leak check
+        self._secret_digest_to_placeholder: Dict[bytes, str] = {}
+        self._raw_secrets_ephemeral: Set[str] = set()
+        self._raw_secret_to_placeholder: Dict[str, str] = {}
+
+        # Mapped non-secret values (originals)
+        self.mapped_identifiers: Dict[str, str] = {}  # real -> category
+
+    def set_existing_inputs(self, texts: Sequence[str]) -> None:
+        """Scan inputs so generated tokens and ASNs do not collide with existing text."""
+        # Looks for the rare numeric ending first, then checks the word in front of it
+        ending_re = re.compile(r"_\d{3,}(?![A-Za-z0-9_])")
+        word_re = re.compile(r"[A-Za-z]+(?:_[A-Za-z]+)*")
+        # Same idea for private ASNs (64512-65534, 4200000000-4294967294) and asdot numbers
+        asn_res = (re.compile(r"6[45]\d{3}(?!\d)"), re.compile(r"42\d{8}(?!\d)"))
+        asdot_re = re.compile(r"\.\d{1,5}(?![\d.])")
+        asdot_head_re = re.compile(r"(?:^|[^\d.])(\d{1,5})$")
+        for text in texts:
+            for m in ending_re.finditer(text):
+                start = m.start()
+                while start and (text[start - 1] == "_" or (text[start - 1].isascii() and text[start - 1].isalnum())):
+                    start -= 1
+                if word_re.fullmatch(text, start, m.start()):
+                    self._existing_tokens.add(text[start : m.end()].upper())
+            for asn_re in asn_res:
+                for m in asn_re.finditer(text):
+                    head = text[max(0, m.start() - 6) : m.start()].rstrip("0")
+                    if head[-1:].isdigit():
+                        continue  # the tail of a longer number
+                    val = int(m.group(0))
+                    if 64512 <= val <= 65534 or 4200000000 <= val <= 4294967294:
+                        self._existing_asns.add(val)
+            for m in asdot_re.finditer(text):
+                h = asdot_head_re.search(text[max(0, m.start() - 6) : m.start()])
+                parsed = _normalize_asn(h.group(1) + m.group(0)) if h else None
+                if parsed:
+                    self._existing_asns.add(parsed[0])
+
+    def _register(self, real: str, fake: str, category: str) -> str:
+        self.forward.setdefault(real, fake)
+        self.reverse[fake] = real
+        self.token_types[fake] = category
+        self.mapped_identifiers.setdefault(real, category)
+        return fake
+
+    def next_token(self, prefix: str, angle_brackets: bool = False) -> str:
+        """Generate a unique sequential token not present in any input."""
+        count = self._counters.get(prefix, 0)
+        while True:
+            count += 1
+            raw = f"{prefix}_{count:03d}"
+            if raw not in self._existing_tokens:
+                self._counters[prefix] = count
+                return f"<{raw}>" if angle_brackets else raw
+
+    def get_or_create_token(
+        self,
+        real: str,
+        prefix: str,
+        category: str,
+        angle_brackets: bool = False,
+        track: bool = True,
+    ) -> str:
+        """Return the token for `real`.
+
+        A string keeps one token even when it names several things (a VRF and an
+        ACL both called CORP), so every reference stays consistent.
+        """
+        if category == "description":
+            fake = self._desc_tokens.get(real)
+            if fake is None:
+                fake = self._register(real, self.next_token(prefix, angle_brackets), category)
+                self._desc_tokens[real] = fake
+                self.known_descriptions[real] = fake
+            return fake
+
+        fake = self._name_tokens.get(real)
+        if fake is None and category in _FOLDED_CATEGORIES:
+            fake = self._folded_tokens.get(real.lower())
+        if fake is None:
+            fake = self._register(real, self.next_token(prefix, angle_brackets), category)
+            self._name_tokens[real] = fake
+            if category in _FOLDED_CATEGORIES:
+                self._folded_tokens[real.lower()] = fake
+            if category == "hostname" and track:
+                self.known_hostnames[real] = fake
+        return fake
+
+    def get_or_create_secret_placeholder(
+        self,
+        raw_value: str,
+        comparable: bool = True,
+        decoded_value: Optional[str] = None,
+    ) -> Tuple[str, Optional[str]]:
+        """Return (placeholder, warning_or_None). Never stores secrets in the reverse map."""
+        stripped = _strip_quotes(raw_value.strip())
+        canonical = decoded_value if decoded_value is not None else stripped
+        # Domain separation: ciphertext never compares equal to a plaintext secret
+        material = ("p:" if comparable else "c:") + canonical
+        digest = hmac.new(self._key, material.encode("utf-8", "surrogatepass"), hashlib.sha256).digest()
+        ph = self._secret_digest_to_placeholder.get(digest)
+        if ph is None:
+            prefix = _PH_SECRET_PREFIX if comparable else _PH_SECRET_UNCOMP_PREFIX
+            ph = self.next_token(prefix, angle_brackets=True)
+            self._secret_digest_to_placeholder[digest] = ph
+
+        warning: Optional[str] = None
+        if comparable:
+            if len(canonical) < 3:
+                warning = f"Very short secret replaced with {ph}; other copies of it were NOT searched for."
+            elif len(canonical) < 8:
+                warning = f"Short secret (<8 chars) detected and replaced with {ph}; every whole-word copy is removed too."
+            elif canonical.lower() in COMMON_WEAK_SECRETS:
+                warning = f"Common/weak word used as secret and replaced with {ph}; every whole-word copy is removed too."
+
+        # Raw forms for cross-file scrubbing and the leak check (wiped afterwards)
+        for form in {canonical, stripped, re.sub(r"^ENC\s+", "", stripped)}:
+            if len(form) >= 3:
+                self._raw_secrets_ephemeral.add(form)
+                self._raw_secret_to_placeholder.setdefault(form, ph)
+        return ph, warning
+
+    # -- prefix-preserving permutation --------------------------------------
+
+    def _flip(self, domain: str, depth: int, prefix: int, force_root: bool) -> int:
+        node = (domain, depth, prefix)
+        bit = self._flips.get(node)
+        if bit is None:
+            if depth == 0 and force_root:
+                bit = 1  # guarantees that no address maps to itself
+            else:
+                msg = f"{domain}|{depth}|{prefix}".encode("ascii")
+                bit = hmac.digest(self._key, msg, "sha256")[0] & 1
+            self._flips[node] = bit
+        return bit
+
+    def _permute(self, domain: str, value: int, width: int, force_root: bool) -> int:
+        """Bijection on `width` bits: two values share exactly as many leading bits after as before."""
+        done = self._permuted.get((domain, value))
+        if done is not None:
+            return done
+        out = 0
+        known = self._flips
+        for depth in range(width):
+            path = value >> (width - depth)
+            flip = known.get((domain, depth, path))
+            if flip is None:
+                flip = self._flip(domain, depth, path, force_root)
+            out = (out << 1) | (((value >> (width - 1 - depth)) & 1) ^ flip)
+        self._permuted[(domain, value)] = out
+        return out
+
+    def _pin(self, domain: str, value: int, width: int, depth: int, force_root: bool) -> None:
+        """Keep the all-zeros and all-ones host parts of a known prefix as they are.
+
+        10.10.16.0/20 then maps to a valid /20 network address. Nodes that were
+        already used are left alone, so earlier mappings never change.
+        """
+        host_bits = width - depth
+        low = (value >> host_bits) << host_bits
+        for path in (low, low | ((1 << host_bits) - 1)):
+            for d in range(depth, width):
+                if d == 0 and force_root:
+                    continue
+                self._flips.setdefault((domain, d, path >> (width - d)), 0)
+
+    @staticmethod
+    def _v4_block(ip: ipaddress.IPv4Address) -> Optional[Tuple[str, int, int]]:
+        """(domain, permuted bits, bit width) for an RFC 1918 address, else None."""
+        o1, o2, o3, _ = ip.packed
+        if o1 == 10:
+            return "v4:10", (o2 << 8) | o3, 16
+        if o1 == 172 and 16 <= o2 <= 31:
+            return "v4:172", ((o2 & 15) << 8) | o3, 12
+        if o1 == 192 and o2 == 168:
+            return "v4:192", o3, 8
+        return None
+
+    def pin_ipv4_prefix(self, ip: ipaddress.IPv4Address, length: int) -> bool:
+        """Register a private prefix shorter than /24. Returns False for other addresses."""
+        block = self._v4_block(ip)
+        if block is None:
+            return False
+        domain, value, width = block
+        depth = length - (24 - width)
+        if depth > 0:
+            self._pin(domain, value, width, depth, True)
+        return True
+
+    def map_ipv4(self, ip: ipaddress.IPv4Address) -> str:
+        """Map an RFC 1918 or public IPv4 address, keeping the last octet."""
+        o1, o2, o3, o4 = ip.packed
+        canonical = f"{o1}.{o2}.{o3}.{o4}"
+        if canonical in self.ip4_map:
+            return self.ip4_map[canonical]
+
+        block = self._v4_block(ip)
+        if block is not None:
+            domain, value, width = block
+            new = self._permute(domain, value, width, True)
+            if domain == "v4:10":
+                fake = f"10.{new >> 8}.{new & 255}.{o4}"
+            elif domain == "v4:172":
+                fake = f"172.{16 + (new >> 8)}.{new & 255}.{o4}"
+            else:
+                fake = f"192.168.{new}.{o4}"
+        else:
+            prefix = (o1, o2, o3)
+            if prefix not in self.public_slash24_map:
+                self.public_slash24_map[prefix] = self._next_public_prefix(prefix)
+            m1, m2, m3 = self.public_slash24_map[prefix]
+            fake = f"{m1}.{m2}.{m3}.{o4}"
+
+        self.ip4_map[canonical] = fake
+        return self._register(canonical, fake, "ipv4")
+
+    def _next_public_prefix(self, real: Tuple[int, int, int]) -> Tuple[int, int, int]:
+        """TEST-NETs, then 198.18.0.0/15, then reserved 240.0.0.0/4. Never repeats a prefix."""
+        for candidate in self._free_test_nets:
+            if candidate != real:
+                self._free_test_nets.remove(candidate)
+                return candidate
+        while True:
+            idx = self._public_overflow_idx
+            self._public_overflow_idx += 1
+            if idx < 512:
+                candidate = (198, 18 + idx // 256, idx % 256)
+            else:
+                rest = idx - 512
+                if rest >= 15 * 65536:
+                    raise ValueError("Too many distinct public networks to map without collisions.")
+                self.public_overflowed = True
+                candidate = (240 + rest // 65536, (rest // 256) % 256, rest % 256)
+            if candidate != real:
+                return candidate
+
+    def pin_ipv6_prefix(self, ip: ipaddress.IPv6Address, length: int) -> None:
+        """Keep network addresses shorter than /64 aligned after mapping."""
+        h = [int.from_bytes(ip.packed[i : i + 2], "big") for i in range(0, 8, 2)]
+        in_doc = (h[0], h[1]) == (0x2001, 0x0DB8)
+        if length < 48:
+            self._pin(f"v6a:{h[0]:x}:{h[1]:x}", h[2], 16, max(0, length - 32), in_doc)
+        self._pin(f"v6b:{h[0]:x}:{h[1]:x}:{h[2]:x}", h[3], 16, max(0, length - 48), False)
+
+    def map_ipv6(self, ip: ipaddress.IPv6Address) -> str:
+        """Map global/ULA IPv6 into 2001:db8::/32.
+
+        Within one /32 all prefix relationships are kept. The interface ID is kept
+        too, unless it embeds a MAC address (EUI-64), which is replaced by the fake MAC.
+        """
+        canonical = ip.compressed
+        if canonical in self.ip6_map:
+            return self.ip6_map[canonical]
+
+        h = [int.from_bytes(ip.packed[i : i + 2], "big") for i in range(0, 16, 2)]
+        site = (h[0], h[1], h[2])
+        new_h2 = self._v6_site_map.get(site)
+        if new_h2 is None:
+            in_doc = (h[0], h[1]) == (0x2001, 0x0DB8)
+            new_h2 = self._permute(f"v6a:{h[0]:x}:{h[1]:x}", h[2], 16, True if in_doc else False)
+            if len(self._v6_sites_used) >= 65536:
+                raise ValueError("Too many distinct IPv6 /48 networks to map without collisions.")
+            while new_h2 in self._v6_sites_used:
+                new_h2 = (new_h2 + 1) & 0xFFFF
+            self._v6_site_map[site] = new_h2
+            self._v6_sites_used.add(new_h2)
+        new_h3 = self._permute(f"v6b:{h[0]:x}:{h[1]:x}:{h[2]:x}", h[3], 16, False)
+
+        iid = ip.packed[8:]
+        if iid[3:5] == b"\xff\xfe":
+            mac = bytes([iid[0] ^ 0x02]) + iid[1:3] + iid[5:]
+            fake_mac = bytes.fromhex(self.map_mac(mac.hex()).replace(":", ""))
+            iid = bytes([fake_mac[0] ^ 0x02]) + fake_mac[1:3] + b"\xff\xfe" + fake_mac[3:]
+        packed = b"".join(x.to_bytes(2, "big") for x in (0x2001, 0x0DB8, new_h2, new_h3)) + iid
+        fake = ipaddress.IPv6Address(packed).compressed
+
+        self.ip6_map[canonical] = fake
+        return self._register(canonical, fake, "ipv6")
+
+    def map_asn(self, asn: int) -> int:
+        """Map a BGP ASN into private 16-bit (64512-65534) or 32-bit (4200000000-4294967294)."""
+        if asn in self.asn_map:
+            return self.asn_map[asn]
+
+        def _free(value: int) -> bool:
+            return value != asn and value not in self._existing_asns and str(value) not in self.asn_reverse
+
+        candidate: Optional[int] = None
+        pools = [(4200000000, 4294967294)] if asn > 65535 else [(64512, 65534), (4200000000, 4294967294)]
+        for low, high in pools:
+            size = high - low + 1
+            seed = hmac.new(self._key, f"asn:{low}:{asn}".encode("ascii"), hashlib.sha256).digest()
+            start = int.from_bytes(seed[:8], "big") % size
+            candidate = next((low + (start + k) % size for k in range(min(size, 200000)) if _free(low + (start + k) % size)), None)
+            if candidate is not None:
+                break
+        if candidate is None:
+            raise ValueError("No unused private ASN is available.")
+
+        self.asn_map[asn] = candidate
+        self.asn_reverse[str(candidate)] = str(asn)
+        self._register(str(asn), str(candidate), "asn")
+        return candidate
+
+    def map_mac(self, raw_mac: str) -> str:
+        """Normalize a MAC and map it to a locally administered unicast MAC (02:xx:xx:xx:xx:xx)."""
+        norm = _normalize_mac(raw_mac)
+        if norm in self.mac_map:
+            return self.mac_map[norm]
+        tail = int.from_bytes(hmac.digest(self._key, f"mac:{norm}".encode("ascii"), "sha256")[:5], "big")
+        while True:
+            digits = f"02{tail:010x}"
+            fake = ":".join(digits[i : i + 2] for i in range(0, 12, 2))
+            if fake not in self.reverse and digits != norm:
+                break
+            tail = (tail + 1) & 0xFFFFFFFFFF
+        self.mac_map[norm] = fake
+        return self._register(":".join(norm[i : i + 2] for i in range(0, 12, 2)), fake, "mac")
+
+    def wipe_secret_buffers(self) -> None:
+        """Clear raw ephemeral secret buffers after scrubbing and leak check."""
+        _parse_ipv4.cache_clear()
+        self._raw_secrets_ephemeral.clear()
+        self._raw_secret_to_placeholder.clear()
+
+    def hard_wipe(self) -> None:
+        """Erase the entire session map and key from memory."""
+        _parse_ipv4.cache_clear()
+        self._key = b""
+        self._reset()
+
+
+# Anchored on a literal so that a large file is searched quickly
+_FGT_CONFIG_RE = re.compile(
+    r"config(?=\s+(?:system|firewall|router|vpn|user|log|global|vdom|wireless-controller|switch-controller|webfilter|ips|antivirus)\b)")
+_FGT_DEVID_RE = re.compile(r"devid=\"?F[A-Z0-9]{5}")
+_EXOS_LINE_RES = (
+    re.compile(r"configure(?=\s+(?!terminal\b|replace\b|memory\b|network\b)[a-z]\S*\s+\S)"),
+    re.compile(r"create(?=\s+(?:vlan|account|bgp|vr|stpd|access-list|snmp|ospf|upm|log)\b)"),
+    re.compile(r"enable(?=\s+(?:sharing|ipforwarding|snmpv3|stpd)\b)"),
+)
+
+
+def _starts_a_line(rx: "re.Pattern[str]", text: str) -> bool:
+    """True when `rx` matches somewhere with only spaces before it on that line."""
+    for m in rx.finditer(text):
+        before = text[text.rfind("\n", 0, m.start()) + 1 : m.start()]
+        if not before or before.isspace():
+            return True
+    return False
+
+
+def _maybe_fortigate(text: str) -> bool:
+    return "#config-version=F" in text or bool(_FGT_DEVID_RE.search(text)) or _starts_a_line(_FGT_CONFIG_RE, text)
+
+
+def _maybe_exos(text: str) -> bool:
+    if not text.isascii():
+        return True
+    low = text.lower()
+    return "extremexos" in low or "# module " in low or any(_starts_a_line(rx, low) for rx in _EXOS_LINE_RES)
+
+
+def detect_vendor(text: str) -> str:
+    """Detect network vendor from configuration, CLI output or syslog."""
+    if _maybe_fortigate(text) and re.search(
+        r"^\s*config\s+(?:system|firewall|router|vpn|user|log|global|vdom|wireless-controller|switch-controller|webfilter|ips|antivirus)\b"
+        r"|^#config-version=F|\bdevid=\"?F[A-Z0-9]{5}",
+        text,
+        re.MULTILINE,
+    ):
+        return "fortigate"
+    if _maybe_exos(text) and re.search(
+        r"^\s*(?:configure\s+(?!terminal\b|replace\b|memory\b|network\b)[a-z]\S*\s+\S|create\s+(?:vlan|account|bgp|vr|stpd|access-list|snmp|ospf|upm|log)\b"
+        r"|enable\s+(?:sharing|ipforwarding|snmpv3|stpd)\b)|\bExtremeXOS\b|^# Module \S+ configuration",
+        text,
+        re.MULTILINE | re.IGNORECASE,
+    ):
+        return "exos"
+    if re.search(
+        r"^\s*(?:hostname\s+\S+|interface\s+(?:GigabitEthernet|FastEthernet|TenGigabitEthernet|TwentyFiveGigE|FortyGigabitEthernet|HundredGigE|Ethernet|Serial|Loopback|Vlan|Port-channel|Tunnel|Virtual-Template|BDI|Dialer|Null|(?:Gi|Te|Fa|Lo|Po|Tu|Vl)\d)"
+        r"|router\s+(?:bgp|ospf|eigrp|isis|rip)|snmp-server\s+|enable\s+(?:secret|password)|ip\s+(?:access-list|route|prefix-list)\s+|access-list\s+\d+|route-map\s+\S+\s+(?:permit|deny)"
+        r"|(?:tacacs|radius)(?:-server|\s+server)\s|username\s+\S+\s+(?:privilege|secret|password)"
+        r"|crypto\s+(?:ikev2|isakmp|ipsec|pki|map)\b|aaa\s+(?:new-model|authentication|authorization|accounting)\b|pre-shared-key\b)"
+        r"|\bCisco IOS\b|^[^\s#>]+[#>]\s*sh(?:ow)?\s+(?:run|ip|cdp|int|ver)|%[A-Z0-9_]+-\d-[A-Z0-9_]+:",
+        text,
+        re.MULTILINE | re.IGNORECASE,
+    ):
+        return "cisco_ios"
+    return "unknown"
+
+
+# ---------------------------------------------------------------------------
+# Working state
+# ---------------------------------------------------------------------------
+
+
+class _FileWorkingState:
+    """Mutable line buffer for one file. `nums` keeps ORIGINAL line numbers."""
+
+    def __init__(self, label: str, text: str, vendor: str) -> None:
+        self.label = label
+        self.vendor = vendor
+        self.sha256 = hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()
+        clean = text.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
+        self.lines: List[str] = clean.split("\n")
+        self.nums: List[int] = list(range(1, len(self.lines) + 1))
+        # FortiGate only: (innermost config block, full block path) for each line
+        self.ctx: List[Tuple[str, str]] = []
+        self.warnings: List[str] = []
+
+    def collapse(self, start: int, end: int, replacement: str) -> None:
+        """Replace lines[start..end] (inclusive) with one line, keeping numbering."""
+        self.lines[start : end + 1] = [replacement]
+        self.nums[start : end + 1] = [self.nums[start]]
+        if self.ctx:
+            self.ctx[start : end + 1] = [self.ctx[start]]
+
+    def speaks(self, vendor: str) -> bool:
+        """Unknown files get every vendor's rules: over-masking beats leaking."""
+        return self.vendor in (vendor, "unknown")
+
+
+class _Run:
+    """Everything the passes share during one sanitize_bundle() call."""
+
+    def __init__(self, smap: SessionMap, mask_descriptions: bool) -> None:
+        self.smap = smap
+        self.mask_descriptions = mask_descriptions
+        self.changes: List[ChangeRecord] = []
+        self.unchanged: List[UnchangedRecord] = []
+        self.warnings: List[str] = []
+        self.open_banners: List[Tuple[str, int]] = []  # (file label, line) of banners that never close
+
+    def change(self, f: _FileWorkingState, idx: int, kind: str, original: Optional[str],
+               replacement: str, needs_review: bool = False) -> None:
+        secret = kind.startswith("secret")
+        self.changes.append(
+            ChangeRecord(f.label, f.nums[idx], kind, None if secret else original,
+                         replacement, not secret, needs_review)
+        )
+
+    def keep(self, f: _FileWorkingState, idx: int, kind: str, value: str) -> None:
+        self.unchanged.append(UnchangedRecord(f.label, f.nums[idx], kind, value))
+
+    def warn(self, f: _FileWorkingState, idx: int, message: str) -> None:
+        self.warnings.append(f"{f.label}:{f.nums[idx]}: {message}")
+
+
+# Speed helpers. Each one only decides whether a slower pattern is worth running;
+# it must never say "no" for text that the pattern would match. Case-insensitive
+# patterns have odd non-ASCII matches, so callers skip these shortcuts for such text.
+
+_WORD_BYTES = bytes(
+    c if chr(c) in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-\n" else 32 for c in range(256))
+
+
+def _words_only(text: str) -> str:
+    """Same length and lines as `text`, with everything outside [A-Za-z0-9_-] blanked."""
+    return text.encode("ascii", "replace").translate(_WORD_BYTES).decode("ascii")
+
+
+def _line_starts(lines: Sequence[str]) -> List[int]:
+    return list(accumulate((len(x) + 1 for x in lines), initial=0))
+
+
+def _add_lines_with(needle: str, blob: str, starts: List[int], out: Set[int]) -> None:
+    """Add the index of every line of `blob` that contains `needle`."""
+    pos = blob.find(needle)
+    while pos >= 0:
+        i = bisect_right(starts, pos) - 1
+        out.add(i)
+        pos = blob.find(needle, starts[i + 1])
+
+
+def _splice(m: "re.Match[str]", group: str, new: str) -> str:
+    """Return the matched text with one named group replaced."""
+    base = m.start()
+    whole = m.group(0)
+    return whole[: m.start(group) - base] + new + whole[m.end(group) - base :]
+
+
+def _requote(raw: str, new: str) -> str:
+    """Keep the quoting style of the source text around a replacement."""
+    if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in "\"'":
+        return f"{raw[0]}{new}{raw[0]}"
+    return new
+
+
+# ---------------------------------------------------------------------------
+# Pass 1: secrets
+# ---------------------------------------------------------------------------
+
+_V = r"(?P<s>\"(?:[^\"\\]|\\.)*\"|'[^']*'|\S+)"  # one (possibly quoted) value
+_REST = r"(?P<s>\S.*?)(?=\s*$)"  # value that runs to the end of the line
+_E = r"(?:(?P<e>\d)\s+)?"  # Cisco encryption type digit
+_X = r"(?:(?P<x>encrypted)\s+)?"  # EXOS "encrypted" keyword
+_P = r"^(?:\s*[^\s#>]+[#>])?\s*(?:no\s+|do\s+|default\s+)?"  # optional CLI prompt
+
+SecretRule = Tuple[str, "re.Pattern[str]", str]
+
+
+def _rules(*items: Tuple[str, str, str]) -> List[SecretRule]:
+    return [(trig, re.compile(rx, re.IGNORECASE), kind) for trig, rx, kind in items]
+
+
+# (lowercase trigger substring, pattern, change type). `s` = secret, `e` = Cisco
+# type digit, `x` = present when the value is vendor-encrypted, `h` = hex encoded.
+_CISCO_SECRETS = _rules(
+    ("snmp-server", r"\bsnmp-server\s+community\s+" + _V, "secret_snmp_community"),
+    ("snmp-server", r"\bsnmp-server\s+host\s+\S+(?:\s+vrf\s+\S+)?(?:\s+(?:traps|informs))?"
+     r"(?:\s+version\s+(?:1|2c))?\s+(?!(?:version|traps|informs|vrf)\b)" + _V, "secret_snmp_community"),
+    ("snmp-server", r"\bsnmp-server\s+user\s.*?\bv3\s+(?:(?P<x>encrypted)\s+)?auth\s+(?:md5|sha\S*)"
+     r"(?:\s+(?:224|256|384|512))?\s+" + _V, "secret_snmpv3_auth"),
+    ("snmp-server", r"\bsnmp-server\s+user\s.*?\bv3\s+(?:(?P<x>encrypted)\s+)?.*?\bpriv\s+(?:3?des\S*|aes\S*)"
+     r"(?:\s+(?:128|192|256))?\s+" + _V, "secret_snmpv3_priv"),
+    ("enable", r"\benable\s+(?:algorithm-type\s+\S+\s+)?(?:secret|password)\s+(?:level\s+\d+\s+)?" + _E + _REST,
+     "secret_enable"),
+    ("username", r"\busername\s+\S+\s+(?:.*?\s)?(?:secret|password)\s+" + _E + _REST, "secret_password"),
+    ("neighbor", r"\bneighbor\s+\S+\s+password\s+" + _E + _REST, "secret_bgp_md5"),
+    ("message-digest-key", r"\bmessage-digest-key\s+\d+\s+(?:md5|sha\S*)\s+" + _E + _V, "secret_ospf_md5"),
+    ("ntp", r"\bntp\s+authentication-key\s+\d+\s+\S+\s+(?P<s>\S+)(?:\s+(?P<e>\d))?", "secret_ntp_key"),
+    ("authentication-key", r"(?<!ntp )\bauthentication-key\s+" + _E + _V, "secret_ospf_auth"),
+    ("isis", r"\bisis\s+password\s+" + _E + _V, "secret_isis_password"),
+    ("-password", r"\b(?:area|domain)-password\s+" + _E + _V, "secret_isis_password"),
+    ("vtp", r"\bvtp\s+password\s+(?:hidden\s+)?" + _V, "secret_vtp_password"),
+    ("config-key", r"\bconfig-key\s+password-encrypt(?:ion)?\s+" + _V, "secret_key"),
+    ("-server", r"\b(?:tacacs|radius)-server\s+(?:.*?\s)?key\s+" + _E + _REST, "secret_key"),
+    ("server-private", r"\bserver-private\s.*?\skey\s+" + _E + _REST, "secret_key"),
+    ("md5 key-string", r"\bmd5\s+key-string\s+" + _E + _V, "secret_key"),
+    ("key-string", r"(?<!md5 )\bkey-string\s+" + _E + _REST, "secret_key"),
+    ("key", _P + r"(?-i:key)\s+(?!chain\b|config-key\b|\d+\s*$)" + _E + _REST, "secret_key"),
+    ("password", _P + r"(?-i:password)\s+(?!encryption\b)" + _E + _REST, "secret_password"),
+    ("secret", _P + r"(?-i:secret)\s+" + _E + _REST, "secret_password"),
+    ("authentication", r"\b(?:standby|vrrp|glbp)\s+(?:\d+\s+)?authentication\s+(?:text\s+)?(?!(?:md5|text)\b)" + _V,
+     "secret_fhrp_auth"),
+    ("nhrp", r"\bip(?:v6)?\s+nhrp\s+authentication\s+" + _V, "secret_nhrp_auth"),
+    ("ppp", r"\bppp\s+(?:chap|pap)\s+.*?\bpassword\s+" + _E + _V, "secret_ppp_password"),
+    ("wpa", r"\bwpa-psk\s+(?:ascii|hex)\s+" + _E + _V, "secret_psk"),
+    ("set-key", r"\bset-key\s+(?:ascii|hex)\s+" + _E + _V, "secret_psk"),
+    ("crypto", r"\bcrypto\s+(?:isakmp|ikev2)\s+key\s+" + _E + _V, "secret_psk"),
+    ("pre-shared-key", r"\bpre-shared-key\s+(?:address|hostname)\s.*?\bkey\s+" + _E + _REST, "secret_psk"),
+    ("pre-shared-key", r"\bpre-shared-key\s+(?:(?:local|remote)\s+)?(?:hex\s+)?(?!(?:address|hostname|local|remote|hex)\s)"
+     + _E + _REST, "secret_psk"),
+    ("spi", r"\bipsec\s+spi\s+\d+\s+(?:esp\s+\S+\s+(?:(?:128|192|256)\s+)?)?(?:md5|sha1)\s+" + _E + _V, "secret_key"),
+    ("ftp", r"\bftp\s+password\s+" + _E + _V, "secret_password"),
+    ("http", r"\bhttp\s+client\s+password\s+" + _E + _V, "secret_password"),
+    ("api", _P + r"api[-_](?:key|token)\s+" + _V, "secret_api_token"),
+    ("token", _P + r"(?-i:token)\s+" + _V, "secret_api_token"),
+)
+
+_ENC_MARK = r"(?:(?P<x>auth-encrypted|privacy-encrypted|localized-key|encrypted)\s+)*(?:(?P<h>hex)\s+)?"
+_EXOS_SECRETS = _rules(
+    ("snmpv3", r"\bsnmpv3\s+add\s+community\s+" + _ENC_MARK + _V, "secret_snmp_community"),
+    # The community index name normally repeats the community string, so it is removed as well
+    ("snmpv3", r"\bsnmpv3\s+add\s+community\s.*?\sname\s+" + _ENC_MARK + _V, "secret_snmp_community"),
+    ("snmp", r"\bsnmp\s+(?:add|delete)\s+community\s+(?:readonly|readwrite)\s+" + _ENC_MARK + _V,
+     "secret_snmp_community"),
+    ("snmpv3", r"\bsnmpv3\s+add\s+user\s.*?\sauthentication\s+(?:md5|sha\S*)\s+" + _ENC_MARK + _V,
+     "secret_snmpv3_auth"),
+    ("snmpv3", r"\bsnmpv3\s+add\s+user\s.*?\sprivacy\s+(?:(?:3?des|aes)\S*\s+)?(?:(?:128|192|256)\s+)?"
+     + _ENC_MARK + _V, "secret_snmpv3_priv"),
+    ("shared-secret", r"\bshared-secret\s+" + _X + _V, "secret_shared_secret"),
+    ("create account", r"\bcreate\s+account\s+\S+\s+(?:\"[^\"]*\"|\S+)\s+" + _X + _V, "secret_account_password"),
+    ("configure account", r"\bconfigure\s+account\s+(?:\"[^\"]*\"|\S+)\s+(?:password\s+)?" + _X
+     + r"(?!(?:password|password-policy|encrypted|add|delete)\b)" + _V, "secret_account_password"),
+    ("local-user", r"\bnetlogin\s+local-user\s+(?:\"[^\"]*\"|\S+)\s+" + _X
+     + r"(?!(?:vlan-vsa|security-profile|encrypted)\b)" + _V, "secret_account_password"),
+    ("bgp", r"\bbgp\s+(?:neighbor|peer-group)\s+\S+\s+password\s+" + _X + r"(?!none\b)" + _V, "secret_bgp_md5"),
+    ("authentication", r"\b(?:ospf|ospfv3|vrrp|rip|isis)\b.*?\bauthentication\s+(?:(?:encrypted\s+)?)"
+     r"(?:simple-password|md5\s+\d+)\s+" + _X + _V, "secret_routing_auth"),
+    ("isis", r"\bisis\b.*?\bpassword\s+" + _X + _V, "secret_isis_password"),
+    ("ntp key", r"\bs?ntp\s+key\s+\d+\s+(?:md5|sha\S*)\s+" + _X + _V, "secret_ntp_key"),
+    ("cak", r"\bcak\s+" + _X + _V, "secret_key"),
+)
+
+_FGT_ENC_RE = re.compile(r"(?P<s>\bENC\s+[^\s\"]+)")
+_FGT_SECRETS = _rules(
+    ("set", r"\bset\s+(?:[\w-]*(?:password|passwd|secret|psk|pwd|passphrase|-token|api-key|private-key"
+     r"|shared-key|authkey|enckey|auth-key|access-key|secret-key|wep-key|key-string)\d?|key|token|md5-key)\s+"
+     r"(?:\d+\s+(?=\S))?(?!(?:enable|disable)\b)" + _V, "secret_fortigate"),
+)
+_FGT_NAME_RE = re.compile(r"^\s*set\s+name\s+" + _V, re.IGNORECASE)
+_FGT_COMMUNITY_RE = re.compile(r"^\s*set\s+community\s+" + _V, re.IGNORECASE)
+
+_GENERIC_SECRETS = _rules(
+    ("snmp", r"\bsnmp(?:walk|get|set|getnext|bulkwalk|bulkget|trap|inform|table|status|df|netstat)\b"
+     r"(?:.*?\s)-c\s*" + _V, "secret_snmp_community"),
+    ("snmp", r"\bsnmp(?:walk|get|set|getnext|bulkwalk|bulkget|trap|inform|table|status)\b(?:.*?\s)(?-i:-A)\s*" + _V,
+     "secret_snmpv3_auth"),
+    ("snmp", r"\bsnmp(?:walk|get|set|getnext|bulkwalk|bulkget|trap|inform|table|status)\b(?:.*?\s)(?-i:-X)\s*" + _V,
+     "secret_snmpv3_priv"),
+    ("community", r"\bcommunity(?:\s+string|\s+name)?\s*[=:]\s*(?!\d|no-|internet\b|local-as\b|gshut\b|RT:|<)"
+     r"(?P<s>\"[^\"]*\"|[^\s,;]+)", "secret_snmp_community"),
+    ("://", r"://[^/\s:@]+:(?P<s>[^@\s/]+)@", "secret_url_password"),
+    ("", r"\b(?:password|passwd|pwd|passphrase|psk|secret|api[_-]?key|token)\s*[=:]\s*"
+     r"(?P<s>\"[^\"]*\"|[^\s,;]+)", "secret_key_value"),
+    ("bearer", r"\bbearer\s+(?P<s>[A-Za-z0-9._~+/=\-]{8,})", "secret_api_token"),
+)
+_KV_HINT_RE = re.compile(r"(?:pass|pwd|psk|secret|key|token)\w*\s*[=:]", re.IGNORECASE)
+
+
+def _decode_hex_text(value: str) -> Optional[str]:
+    """Decode EXOS `hex 50:4c:...` community strings to text, if printable."""
+    digits = re.sub(r"[:\s]", "", value)
+    try:
+        text = bytes.fromhex(digits).decode("ascii")
+    except (ValueError, UnicodeDecodeError):
+        return None
+    return text if text and text.isprintable() else None
+
+
+def _replace_secret(run: _Run, f: _FileWorkingState, idx: int, raw: str, kind: str,
+                    enc: Optional[str] = None, encrypted: bool = False, is_hex: bool = False) -> str:
+    """Classify one secret and return its placeholder (same quoting as the source)."""
+    value = _strip_quotes(raw.strip())
+    if not value or _is_placeholder_value(value):
+        return raw
+    if value in DEFAULT_COMMUNITIES and kind == "secret_snmp_community":
+        run.change(f, idx, "secret_default_community", None, _PH_DEFAULT_COMMUNITY)
+        return _requote(raw, _PH_DEFAULT_COMMUNITY)
+
+    decoded: Optional[str] = None
+    comparable = True
+    review = False
+    if enc == "7":
+        decoded = decode_cisco_type7(value)
+        comparable = decoded is not None
+        review = not comparable
+    elif encrypted or enc in ("4", "5", "6", "8", "9") or _is_salted_or_encrypted(value):
+        comparable = False
+    elif is_hex:
+        decoded = _decode_hex_text(value)
+
+    ph, warning = run.smap.get_or_create_secret_placeholder(value, comparable=comparable, decoded_value=decoded)
+    if warning:
+        run.warn(f, idx, warning)
+    run.change(f, idx, kind, None, ph, needs_review=review)
+    return _requote(raw, ph)
+
+
+def _apply_secret_rules(run: _Run, f: _FileWorkingState, idx: int, line: str, low: str, rules: List[SecretRule]) -> str:
+    """`low` is `line.lower()`."""
+    for trigger, rx, kind in rules:
+        if trigger not in low:
+            continue
+
+        def _sub(m: "re.Match[str]") -> str:
+            g = m.groupdict()
+            return _splice(m, "s", _replace_secret(
+                run, f, idx, g["s"], kind, g.get("e"), bool(g.get("x")), bool(g.get("h"))))
+
+        line = rx.sub(_sub, line)
+    return line
+
+
+_PEM_BEGIN_RE = re.compile(r"-----BEGIN ([A-Z0-9 ]+)-----")
+_PEM_END_RE = re.compile(r"-----END [A-Z0-9 ]+-----")
+_BASE64_LINE_RE = re.compile(r"^\s*[A-Za-z0-9+/=]{16,}\s*$")
+_HEX_LINE_RE = re.compile(r"^\s*(?:[0-9A-Fa-f]{2,8}(?:\s+|$))+$")
+_CISCO_HEX_BLOCK_RE = re.compile(r"^\s*(?:certificate\s+\S.*|key-string\s*)$", re.IGNORECASE)
+
+
+def _remove_key_blocks(run: _Run, f: _FileWorkingState) -> None:
+    """Remove PEM keys/certificates and Cisco hex certificate blocks completely."""
+
+    def _drop(start: int, end: int, kind: str, ph: str, new_line: str) -> None:
+        run.change(f, start, kind, None, ph)
+        for j in range(start + 1, end + 1):
+            run.change(f, j, f"{kind}_line", None, "")
+        f.collapse(start, end, new_line)
+
+    blob = "\n".join(f.lines)
+    if "-----BEGIN " not in blob and blob.isascii():
+        low = blob.lower()
+        if "certificate" not in low and "key-string" not in low:
+            return
+
+    i = 0
+    while i < len(f.lines):
+        line = f.lines[i]
+        m = _PEM_BEGIN_RE.search(line)
+        if m:
+            private = "PRIVATE" in m.group(1)
+            kind = "secret_private_key" if private else "secret_certificate"
+            ph = _PH_PRIV_KEY if private else _PH_CERT
+            end, tail = -1, ""
+            for j in range(i, len(f.lines)):
+                e = _PEM_END_RE.search(f.lines[j], m.end() if j == i else 0)
+                if e:
+                    end, tail = j, f.lines[j][e.end() :]
+                    break
+                if j > i and _PEM_BEGIN_RE.search(f.lines[j]):
+                    break
+            if end < 0:  # truncated paste: remove the base64 body that is there
+                end = i
+                while end + 1 < len(f.lines) and _BASE64_LINE_RE.match(f.lines[end + 1]):
+                    end += 1
+                run.warn(f, i, "Key or certificate block has no END line; review the lines after it.")
+            _drop(i, end, kind, ph, line[: m.start()] + ph + tail)
+            continue  # the tail may open another block
+        if f.speaks("cisco_ios") and _CISCO_HEX_BLOCK_RE.match(line):
+            end = i
+            for j in range(i + 1, len(f.lines)):
+                body = f.lines[j]
+                if body.strip().lower() == "quit":
+                    end = j
+                    break
+                if not _HEX_LINE_RE.match(body) and (not body[:1].isspace() or not body.strip()):
+                    break
+            if end == i:
+                while end + 1 < len(f.lines) and _HEX_LINE_RE.match(f.lines[end + 1]):
+                    end += 1
+            if end > i:
+                indent = line[: len(line) - len(line.lstrip())]
+                _drop(i, end, "secret_certificate", _PH_CERT, f"{indent}{line.split()[0]} {_PH_CERT}")
+        i += 1
+
+
+def _compute_fortigate_context(f: _FileWorkingState) -> None:
+    """Record the config block of each line before any text is replaced."""
+    stack: List[str] = []
+    in_quote = False
+    here = ("", "")
+    for line in f.lines:
+        if not in_quote:
+            s = line.strip()
+            low = s.lower()
+            if low.startswith("config "):
+                stack.append(low[7:].strip())
+                here = (stack[-1], " / ".join(stack))
+            elif low == "end" and stack:
+                stack.pop()
+                here = (stack[-1] if stack else "", " / ".join(stack))
+        f.ctx.append(here)
+        if (len(re.findall(r'(?<!\\)"', line)) if "\\" in line else line.count('"')) % 2:
+            in_quote = not in_quote
+
+
+def _pass1_secrets(run: _Run, f: _FileWorkingState, words: List["re.Pattern[str]"], raw_words: List[str]) -> None:
+    rules: List[SecretRule] = []
+    if f.speaks("cisco_ios"):
+        rules += _CISCO_SECRETS
+    if f.speaks("exos"):
+        rules += _EXOS_SECRETS
+    fortigate = f.speaks("fortigate")
+    # Rules whose trigger is nowhere in the file (or in a placeholder) can never fire
+    seen = "\n".join(f.lines).lower() + "".join(_SAFE_PLACEHOLDER_PREFIXES).lower()
+    rules = [r for r in rules if r[0] in seen]
+    generic = [r for r in _GENERIC_SECRETS if r[0] in seen]
+    word_lows = [w.lower() if w.isascii() else "" for w in raw_words]
+
+    for idx, line in enumerate(f.lines):
+        if not line:
+            continue
+        new = line
+        low = line.lower()
+        plain = line.isascii()
+        if fortigate:
+            if "ENC" in new:
+                new = _FGT_ENC_RE.sub(
+                    lambda m: _replace_secret(run, f, idx, m.group("s"), "secret_fortigate", encrypted=True), new)
+            block, path = f.ctx[idx]
+            # `set name` is a community ONLY inside `config system snmp community`
+            rx = None
+            if block == "system snmp community":
+                rx = _FGT_NAME_RE
+            elif ("community" in low or not plain) and "router" not in path:
+                rx = _FGT_COMMUNITY_RE
+            m = rx.match(new) if rx else None
+            if m:
+                new = _splice(m, "s", _replace_secret(run, f, idx, m.group("s"), "secret_snmp_community")) + new[m.end() :]
+            if new is not line:
+                low = new.lower()
+            new = _apply_secret_rules(run, f, idx, new, low, _FGT_SECRETS)
+        if new is not line:
+            low = new.lower()
+        if rules:
+            before = new
+            new = _apply_secret_rules(run, f, idx, new, low, rules)
+            if new is not before:
+                low = new.lower()
+        if ("snmp" in low or "community" in low or "://" in low or "bearer" in low
+                or (("=" in new or ":" in new)
+                    and (not plain or "pass" in low or "key" in low or "secret" in low or "token" in low
+                         or "psk" in low or "pwd" in low)
+                    and _KV_HINT_RE.search(new))):
+            new = _apply_secret_rules(run, f, idx, new, low, generic)
+
+        for pat, word, word_low in zip(words, raw_words, word_lows):
+            if plain and word_low not in new.lower():
+                continue
+            if pat.search(new):
+                ph, _ = run.smap.get_or_create_secret_placeholder(word)
+                replaced = _sub_outside_placeholders(pat, ph, new)
+                if replaced != new:
+                    new = replaced
+                    run.change(f, idx, "secret_sensitive_word", None, ph)
+        f.lines[idx] = new
+
+
+def _sub_outside_placeholders(pat: "re.Pattern[str]", replacement: str, line: str) -> str:
+    """Substitute `pat`, but never inside an existing <PLACEHOLDER>."""
+    if "<" not in line:
+        return pat.sub(lambda _m: replacement, line)
+    parts = _ANY_PLACEHOLDER_RE.split(line)
+    return "".join(p if i % 2 else pat.sub(lambda _m: replacement, p) for i, p in enumerate(parts))
+
+
+def _pass2_propagate_secrets(run: _Run, files: List[_FileWorkingState]) -> None:
+    """Remove every whole-token copy of a discovered secret from all files."""
+    items = sorted(run.smap._raw_secret_to_placeholder.items(), key=lambda kv: -len(kv[0]))
+    if not items:
+        return
+    for f in files:
+        blob = "\n".join(f.lines)
+        for secret, ph in items:
+            if secret not in blob:
+                continue
+            pat = re.compile(rf"(?<![A-Za-z0-9_]){re.escape(secret)}(?![A-Za-z0-9_])")
+            for idx, line in enumerate(f.lines):
+                if secret in line:
+                    new = _sub_outside_placeholders(pat, ph, line)
+                    if new != line:
+                        f.lines[idx] = new
+                        run.change(f, idx, "secret_propagated", None, ph)
+
+
+# ---------------------------------------------------------------------------
+# Pass 3: descriptions and names
+# ---------------------------------------------------------------------------
+
+_DESC_RULES: Dict[str, List["re.Pattern[str]"]] = {
+    "cisco_ios": [
+        re.compile(_P + r"(?:description|snmp-server\s+(?:location|contact|chassis-id))\s+(?P<d>\S.*?)\s*$", re.IGNORECASE),
+        re.compile(r"^\s*neighbor\s+\S+\s+description\s+(?P<d>\S.*?)\s*$", re.IGNORECASE),
+        re.compile(r"^\s*(?:access-list\s+\S+\s+|\d+\s+)?remark\s+(?P<d>\S.*?)\s*$", re.IGNORECASE),
+        re.compile(r"^\s*!+\s*(?P<d>[^!\s].*?)\s*$"),
+    ],
+    "fortigate": [
+        re.compile(r"^\s*set\s+(?:comments?|description|alias|location|contact-info|(?:pre|post)-login-banner|buffer)\s+"
+                   r"(?P<d>\"(?:[^\"\\]|\\.)*\"|[^\s\"].*?)\s*$", re.IGNORECASE),
+    ],
+    "exos": [
+        re.compile(r"\b(?:display-string|description-string|description|syslocation|syscontact)\s+"
+                   r"(?P<d>\"[^\"]*\"|\S.*?)\s*$", re.IGNORECASE),
+        re.compile(r"^\s*configure\s+banner\s+(?:(?:before-login|after-login|during-login|acknowledge|save-to-configuration)\s+)*"
+                   r"(?P<d>\"[^\"]*\"|(?!(?:before|after|during)-login|acknowledge|save-to)\S.*?)\s*$", re.IGNORECASE),
+        re.compile(r"^\s*#+\s*(?!Module \S+ configuration)(?P<d>[^#\s].*?)\s*$"),
+    ],
+}
+_DESC_HINT_RE = re.compile(r"[!#]|desc|remark|set\s|string|sysloc|syscon|banner|location|contact|chassis", re.IGNORECASE)
+_DESC_KEYS = ("!", "#", "desc", "remark", "string", "sysloc", "syscon", "banner", "location", "contact", "chassis", "set")
+_CISCO_BANNER_RE = re.compile(r"^(\s*banner\s+(?:(?:motd|login|exec|incoming|prompt-timeout|slip-ppp)\s+)?)(\^.|\S)(.*)$", re.IGNORECASE)
+_NEXT_BANNER_RE = re.compile(r"^\s*banner\s+(?:motd|login|exec|incoming|prompt-timeout|slip-ppp)\s+\^", re.IGNORECASE)
+_FGT_OPEN_TEXT_RE = re.compile(
+    r"^(\s*set\s+(?:comments?|description|(?:pre|post)-login-banner|buffer)\s+\")((?:[^\"\\]|\\.)*)$", re.IGNORECASE)
+_EXOS_BANNER_OPEN_RE = re.compile(
+    r"^\s*configure\s+banner(?:\s+(?:before-login|after-login|during-login|acknowledge|save-to-configuration))*\s*$", re.IGNORECASE)
+
+
+def _find_banner_end(lines: List[str], start: int, first: str, delim: str, bounded: bool) -> Optional[Tuple[int, str, str]]:
+    """(line index, banner text, rest of the closing line), or None when `delim` never comes back.
+
+    `first` is the text after the opening delimiter. A bounded search stops at the next banner.
+    """
+    parts: List[str] = []
+    for j in range(start, len(lines)):
+        text = first if j == start else lines[j]
+        if bounded and j > start and _NEXT_BANNER_RE.match(text):
+            return None
+        last, found, rest = text.partition(delim)
+        parts.append(last)
+        if found:
+            return j, "\n".join(parts), found + rest
+    return None
+
+
+def _mask_text(run: _Run, f: _FileWorkingState, idx: int, original: str) -> str:
+    tok = run.smap.get_or_create_token(original, "DESC", "description", angle_brackets=True)
+    run.change(f, idx, "description", original, tok)
+    return tok
+
+
+def _is_free_text(value: str) -> bool:
+    return bool(value) and not _ANY_PLACEHOLDER_RE.fullmatch(value)
+
+
+def _pass3a_descriptions(run: _Run, f: _FileWorkingState) -> None:
+    """Mask descriptions, comments and banners (multi-line text becomes one token)."""
+    patterns = [rx for vendor, rxs in _DESC_RULES.items() if f.vendor == vendor for rx in rxs]
+    if f.vendor == "unknown":
+        # `!` and `#` comment markers are too ambiguous in unknown text
+        patterns = _DESC_RULES["cisco_ios"][:3] + _DESC_RULES["fortigate"] + _DESC_RULES["exos"][:1]
+
+    def _collapse(start: int, end: int, head: str, body: str, tail: str) -> None:
+        tok = _mask_text(run, f, start, body)
+        for j in range(start + 1, end + 1):
+            run.change(f, j, "description_line", f.lines[j], "")
+        f.collapse(start, end, f"{head}{tok}{tail}")
+
+    seen = "\n".join(f.lines).lower()
+    keys = [k for k in _DESC_KEYS if k in seen]
+    i = 0
+    while i < len(f.lines):
+        line = f.lines[i]
+        low = line.lower()
+        for key in keys:
+            if key in low:
+                break
+        else:
+            key = ""
+            if line.isascii():
+                i += 1
+                continue
+        # "!" alone is a separator; "set" counts only in front of a space
+        if line == "!" or (key in ("", "set") and not _DESC_HINT_RE.search(line)):
+            i += 1
+            continue
+        if f.speaks("cisco_ios") and low.lstrip().startswith("banner "):
+            m = _CISCO_BANNER_RE.match(line)
+            if m:
+                lead, delim, first = m.groups()
+                if len(delim) == 1:
+                    tries = [(delim, first, False)]
+                else:
+                    # "^C" can be Ctrl-C as `show run` prints it, or a plain "^" in front of text
+                    tries = [(delim, first, True), ("^", delim[1] + first, True), (delim, first, False)]
+                for delim, first, bounded in tries:
+                    hit = _find_banner_end(f.lines, i, first, delim, bounded)
+                    if hit:
+                        break
+                if hit:
+                    end, body, tail = hit
+                else:
+                    end, body, tail = i, first, ""
+                    run.warn(f, i, "Banner has no closing delimiter; review the lines after it.")
+                    if any(x.strip() for x in f.lines[i + 1 :]):
+                        run.open_banners.append((f.label, f.nums[i]))
+                head = lead + delim
+                if body.strip():
+                    _collapse(i, end, head, body, tail)
+                i += 1
+                continue
+        if f.speaks("fortigate"):
+            m = _FGT_OPEN_TEXT_RE.match(line)
+            if m:
+                close = next((j for j in range(i + 1, len(f.lines)) if re.search(r'(?<!\\)"', f.lines[j])), -1)
+                if close > 0:
+                    q = re.search(r'(?<!\\)"', f.lines[close])
+                    body = "\n".join([m.group(2)] + f.lines[i + 1 : close] + [f.lines[close][: q.start()]])
+                    _collapse(i, close, m.group(1), body, f.lines[close][q.start() :])
+                    i += 1
+                    continue
+        if f.vendor == "exos" and _EXOS_BANNER_OPEN_RE.match(line):
+            end = i
+            while end + 1 < len(f.lines) and f.lines[end + 1].strip():
+                end += 1
+            if end > i:
+                body = "\n".join(f.lines[i + 1 : end + 1])
+                tok = _mask_text(run, f, i + 1, body)
+                for j in range(i + 2, end + 1):
+                    run.change(f, j, "description_line", f.lines[j], "")
+                f.collapse(i + 1, end, tok)
+                i += 2
+                continue
+        for rx in patterns:
+            m = rx.search(line)
+            if m and _is_free_text(_strip_quotes(m.group("d"))):
+                raw = m.group("d")
+                line = line[: m.start("d")] + _requote(raw, _mask_text(run, f, i, _strip_quotes(raw))) + line[m.end("d") :]
+                f.lines[i] = line
+                break
+        i += 1
+
+
+def _is_distinctive_text(text: str) -> bool:
+    return len(text) >= 6 and bool(re.search(r"[\s\d_\-]", text)) and "\n" not in text
+
+
+def _pass3b_description_copies(run: _Run, files: List[_FileWorkingState]) -> None:
+    """Mask full or truncated copies of known descriptions, e.g. in `show` tables."""
+    by_first_word: Dict[str, List[Tuple[str, str]]] = {}
+    for real, tok in run.smap.known_descriptions.items():
+        if _is_distinctive_text(real):
+            by_first_word.setdefault(real.split()[0].lower(), []).append((real, tok))
+    if not by_first_word:
+        return
+    for lst in by_first_word.values():
+        lst.sort(key=lambda t: -len(t[0]))
+    keys = by_first_word.keys()
+    # A truncated single word can be cut anywhere, so also index 10-character prefixes
+    prefix10 = {real[:10].lower(): word for word, lst in by_first_word.items() for real, _ in lst if len(real) > 10}
+    for f in files:
+        # First words that occur in this file at all; most lines contain none of them
+        seen = {w for w in set("\n".join(f.lines).lower().split()) if w in keys or w[:10] in prefix10}
+        if not seen:
+            continue
+        for idx, line in enumerate(f.lines):
+            parts = line.lower().split()
+            if seen.isdisjoint(parts):
+                continue
+            words = set(parts)
+            hits = words & keys
+            hits |= {prefix10[w[:10]] for w in words if w[:10] in prefix10}
+            if not hits:
+                continue
+            for word in hits:
+                for real, tok in by_first_word[word]:
+                    low, target = line.lower(), real.lower()
+                    probe = target[:10] if len(target) > 10 else target
+                    pos = low.find(probe)
+                    if pos < 0 or (pos and (low[pos - 1].isalnum() or low[pos - 1] in "_-")):
+                        continue
+                    n = 0
+                    while n < len(target) and pos + n < len(low) and low[pos + n] == target[n]:
+                        n += 1
+                    end = pos + n
+                    if end < len(low) and (low[end].isalnum() or low[end] in "_-"):
+                        # The next column starts here: fall back to the last whole word
+                        cut = low.rfind(" ", pos, end)
+                        if cut - pos < 10:
+                            continue
+                        end, n = cut, 0
+                    found = line[pos:end].rstrip()
+                    if n == len(target):
+                        new_tok = tok
+                    else:
+                        new_tok = run.smap.get_or_create_token(found, "DESC", "description", angle_brackets=True)
+                        run.warn(f, idx, f"Truncated description masked as {new_tok}; it may be the start of {tok}.")
+                    line = line[:pos] + new_tok + line[pos + len(found) :]
+                    run.change(f, idx, "description", found, new_tok)
+            f.lines[idx] = line
+
+
+_N = r"(?P<n>\"[^\"]*\"|[^\s\"]+)"
+_KVN = r"(?P<n>\"[^\"]*\"|[^\s,:;\]\)\"]+)"
+NameRule = Tuple[str, "re.Pattern[str]", str, str]
+
+
+def _names(*items: Tuple[str, str, str, str]) -> List[NameRule]:
+    return [(trig, re.compile(rx, re.IGNORECASE), prefix, cat) for trig, rx, prefix, cat in items]
+
+
+_CISCO_NAMES = _names(
+    ("hostname", _P + r"(?:hostname|switchname)\s+" + _N, "NODE", "hostname"),
+    ("domain", r"\bip\s+domain[\s\-](?:name|list)\s+(?:vrf\s+\S+\s+)?" + _N, "DOMAIN", "domain"),
+    ("domain", r"\bvtp\s+domain\s+" + _N, "DOMAIN", "domain"),
+    ("domain-name", r"^\s*domain-name\s+" + _N, "DOMAIN", "domain"),
+    ("vrf", r"\b(?-i:vrf)\s+(?:(?:definition|forwarding|member|context|instance|selection\s+source)\s+)?"
+     r"(?!(?:definition|forwarding|member|context|instance|selection|upgrade-cli|receive|detail)\b)" + _N, "VRF", "vrf"),
+    ("username", r"\b(?:sent-)?username\s+" + _N, "USER", "username"),
+    ("ppp", r"\bppp\s+chap\s+hostname\s+" + _N, "USER", "username"),
+    ("snmp-server", r"\bsnmp-server\s+user\s+" + _N, "USER", "username"),
+    ("snmp-server", r"\bsnmp-server\s+user\s+\S+\s+" + _N, "OBJ", "object"),
+    ("snmp-server", r"\bsnmp-server\s+host\s.*?\bversion\s+3\s+(?:auth|noauth|priv)\s+" + _N, "USER", "username"),
+    ("snmp-server", r"\bsnmp-server\s+(?:group|view)\s+" + _N, "OBJ", "object"),
+    ("snmp-server", r"(?<=\s)(?:view|read|write|notify)\s+(?!(?:ro|rw)\b)" + _N, "OBJ", "object"),
+    ("snmp-server community", r"\s(?:ro|rw)\s+(?:ipv6\s+)?" + _N, "ACL", "acl"),
+    ("access-list", r"\bipv?6?\s+access-list\s+(?:(?:extended|standard|resequence|role-based)\s+)?" + _N, "ACL", "acl"),
+    ("access-", r"\baccess-(?:group|class)\s+(?:name\s+)?" + _N, "ACL", "acl"),
+    ("prefix-list", r"\bprefix-list\s+" + _N, "ACL", "acl"),
+    ("match ip", r"\bmatch\s+ip(?:v6)?\s+address\s+(?!prefix-list\b)" + _N, "ACL", "acl"),
+    ("distribute-list", r"\bdistribute-list\s+(?!(?:prefix|route-map|gateway)\b)" + _N, "ACL", "acl"),
+    ("community-list", r"\bcommunity-list\s+(?:(?:standard|expanded)\s+)?" + _N, "ACL", "acl"),
+    ("route-map", r"\broute-map\s+" + _N, "RMAP", "route_map"),
+    ("object-group", r"\bobject-group\s+(?:(?:network|service|security|ip\s+(?:address|port)|v6-network)\s+)?" + _N, "OBJ", "object"),
+    ("class", _P + r"class(?:-map)?\s+(?:type\s+\S+\s+)?(?:match-(?:any|all)\s+)?(?!type\b|match-)" + _N, "OBJ", "object"),
+    ("policy", r"\b(?:policy-map|service-policy)\s+(?:type\s+\S+(?:\s+(?:subscriber|control))?\s+)?(?:(?:input|output)\s+)?(?!(?:type|input|output)\b)" + _N, "POLICY", "policy"),
+    ("key", r"\bkey[\s\-]chain\s+" + _N, "OBJ", "object"),
+    ("crypto", r"\bcrypto\s+(?:dynamic-)?map\s+" + _N, "OBJ", "object"),
+    ("crypto", r"\bcrypto\s+(?:isakmp|ikev2|ipsec|pki)\s+(?:profile|proposal|policy|keyring|transform-set|trustpoint|certificate\s+chain)\s+" + _N, "OBJ", "object"),
+    ("crypto", r"\bcrypto\s+keyring\s+" + _N, "OBJ", "object"),
+    ("crypto", r"\bcrypto\s+isakmp\s+key\s.*?\shostname\s+" + _N, "NODE", "hostname"),
+    ("keyring", r"^\s*(?:match\s+)?keyring\s+(?:local\s+)?(?!local\s*$)" + _N, "OBJ", "object"),
+    ("transform-set", r"\bset\s+(?:transform-set|ikev2-profile|isakmp-profile)\s+" + _N, "OBJ", "object"),
+    ("profile", r"\b(?:ipsec|ikev2|isakmp)[\s\-]profile\s+" + _N, "OBJ", "object"),
+    ("peer", r"^\s+peer\s+" + _N + r"\s*$", "OBJ", "object"),
+    ("server", r"\b(?:radius|tacacs)\s+server\s+" + _N, "OBJ", "object"),
+    ("server name", r"^\s*server\s+name\s+" + _N, "OBJ", "object"),
+    ("aaa ", r"\baaa\s+(?:authentication|authorization|accounting)\s+(?:login|enable|ppp|dot1x|exec|network|connection|system|commands\s+\d+)\s+" + _N, "OBJ", "object"),
+    ("aaa ", r"\bgroup\s+(?:server\s+\S+\s+)?" + _N, "OBJ", "object"),
+    ("login authentication", r"\blogin\s+authentication\s+" + _N, "OBJ", "object"),
+    ("neighbor", r"^\s*neighbor\s+" + _N, "OBJ", "object"),
+    ("peer-group", r"\bneighbor\s+\S+\s+peer-group\s+" + _N, "OBJ", "object"),
+    ("router eigrp", r"^\s*router\s+eigrp\s+" + _N, "OBJ", "object"),
+    ("pool", r"\b(?:dhcp|local|nat(?:\s+(?:inside|outside))?)\s+pool\s+" + _N, "OBJ", "object"),
+    ("pool", r"\bip\s+nat\s+.*?\spool\s+" + _N, "OBJ", "object"),
+    ("ip host", r"^\s*ip\s+host\s+(?:vrf\s+\S+\s+)?(?!vrf\b)" + _N, "NODE", "hostname"),
+    ("ip route", r"^\s*ip\s+route\s.*?\sname\s+" + _N, "OBJ", "object"),
+    ("flow", r"\bflow\s+(?:record|exporter|monitor)\s+" + _N, "OBJ", "object"),
+    ("zone", r"\bzone(?:-pair|-member)?\s+security\s+" + _N, "OBJ", "object"),
+    ("applet", r"\bmanager\s+applet\s+" + _N, "OBJ", "object"),
+    ("access-map", r"\bvlan\s+access-map\s+" + _N, "ACL", "acl"),
+    ("ssid", r"^\s*(?:dot11\s+)?ssid\s+" + _N, "OBJ", "object"),
+    ("engineid", r"\bengineid\s+(?:local|remote\s+\S+(?:\s+udp-port\s+\d+)?)\s+" + _N, "SERIAL", "serial"),
+)
+_CISCO_VLAN_RE = re.compile(r"^\s*vlan\s+\d[\d,\-]*\s*$", re.IGNORECASE)
+_CISCO_NAME_RE = re.compile(r"^\s*name\s+" + _N, re.IGNORECASE)
+
+_EXOS_NAMES = _names(
+    ("sysname", r"\bsnmp\s+sysname\s+" + _N, "NODE", "hostname"),
+    ("account", r"\bcreate\s+account\s+\S+\s+" + _N, "USER", "username"),
+    ("account", r"\bconfigure\s+account\s+" + _N, "USER", "username"),
+    ("local-user", r"\bnetlogin\s+local-user\s+" + _N, "USER", "username"),
+    ("snmpv3", r"\buser\s+(?:hex\s+)?" + _N, "USER", "username"),
+    ("snmpv3", r"\bsnmpv3\s+add\s+(?:group|access|target-addr|target-params|mib-view|notify|filter-profile|filter)\s+(?:hex\s+)?" + _N, "OBJ", "object"),
+    ("snmpv3", r"\b(?:param|read-view|write-view|notify-view|group|tag-list)\s+(?:hex\s+)?" + _N, "OBJ", "object"),
+    ("engine-id", r"\bengine-id\s+" + _N, "SERIAL", "serial"),
+    ("vlan", r"\bvlan\s+(?!(?:add|delete|tag|vid|vlan-list|name|id|statistics)\b)" + _N, "VLAN", "vlan_name"),
+    ("vr", r"\b(?:vr|vrf|virtual-router)\s+" + _N, "VRF", "vrf"),
+    ("access-list", r"\b(?:configure|create|delete)\s+access-list\s+(?!(?:add|delete|zone|rule-compression|vlan-acl-precedence|width|network-zone)\b)" + _N, "POLICY", "policy"),
+    ("access-list", r"\baccess-list\s+(?:add|delete)\s+" + _N, "POLICY", "policy"),
+    ("policy", r"\b(?:edit|check|refresh|import-policy|export-policy|route-policy(?:\s+(?:in|out))?)\s+(?:policy\s+)?(?!(?:policy|in|out|none)\b)" + _N, "POLICY", "policy"),
+    ("peer", r"\b(?:peer-group|mlag\s+peer)\s+" + _N, "OBJ", "object"),
+    ("stpd", r"\bstpd\s+" + _N, "OBJ", "object"),
+    ("create", r"\bcreate\s+(?:eaps|erps|meter|tunnel|upm\s+(?:profile|timer)|log\s+(?:filter|target)|ldap\s+domain|isis\s+area|identity-management\s+role|esrp|flow-redirect|private-vlan|vman|l2vpn\s+\S+)\s+(?:shared-key\s+)?" + _N, "OBJ", "object"),
+    ("domain-suffix", r"\bdomain-suffix\s+" + _N, "DOMAIN", "domain"),
+)
+
+_GENERIC_NAMES = _names(
+    ("user", r"\b(?:user|username|srcuser|dstuser|unauthuser|xauthuser|loginuser)\s*[=:]\s*" + _KVN, "USER", "username"),
+    (" by ", r"\b(?:change|updated|configured)\b.*?\bby\s+(?!console\b|vty)" + _KVN, "USER", "username"),
+    ("://", r"://(?P<n>[^/\s:@<]+)(?::[^@\s/]*)?@", "USER", "username"),
+    ("-u", r"\bsnmp\w+\s.*?\s(?-i:-u)\s*" + _N, "USER", "username"),
+    ("devname", r"\bdevname=" + _KVN, "NODE", "hostname"),
+    ("devid", r"\bdevid=" + _KVN, "SERIAL", "serial"),
+    ("vd=", r"\bvd=" + _KVN, "OBJ", "object"),
+    ("name", r"\b(?:system|switch|host)\s?name\s*:\s*(?P<n>[A-Za-z][^\s(.,]*)", "NODE", "hostname"),
+    ("device id", r"\bdevice\s+id\s*:\s*(?P<n>[A-Za-z][^\s(.,]*)", "NODE", "hostname"),
+    ("s", r"^(?:\*\s*)?(?P<n>[A-Za-z][\w\-]*(?:\.(?!\d)[\w\-]+)*)(?:\.\d+)?\s*(?:\([\w\- ]+\))?\s*[#>$]\s*"
+     r"(?:show|sh|ping|traceroute|debug|diagnose|execute|terminal|configure|copy|clear)\b", "NODE", "hostname"),
+)
+_PROMPT_HINT_RE = re.compile(r"^[^\s].{0,80}[#>$]\s*[a-z]")
+
+_SERIAL_HINT_RE = re.compile(r"serial|s/n|\bsn\b|board id|F[A-Z][A-Z0-9]{10}\d{4}", re.IGNORECASE)
+_SERIAL_RES = [
+    re.compile(r"\b(?:serial[\s\-]?(?:number|num|no\.?)|s/n|sn|processor\s+board\s+id)\s*[:=#]?\s*(?P<n>(?=[A-Z0-9\-]*\d)[A-Z0-9][A-Z0-9\-]{7,24})\b", re.IGNORECASE),
+    re.compile(r"\bserial\s*[:=]\s*(?P<n>(?=[A-Z0-9\-]*\d)[A-Z0-9][A-Z0-9\-]{7,24})\b", re.IGNORECASE),
+    re.compile(r"(?<![A-Z0-9_])(?P<n>F[A-Z][A-Z0-9]{10}\d{4})(?![A-Z0-9_])"),  # Fortinet
+]
+
+# FortiGate keys whose values are references to named objects
+_FGT_REF_RE = re.compile(
+    r"^(\s*set\s+(member|srcaddr6?|dstaddr6?|service|poolname|groups?|users?|srcintf|dstintf|interface|associated-interface"
+    r"|device|vdom|phase1name|proxyid-src-name|ldap-server|radius-server|tacacs\+-server|authserver|usergroup|authusrgrp"
+    r"|exclude-member|security-exempt-list|route-map-(?:in|out)|prefix-list-(?:in|out)|distribute-list-(?:in|out)"
+    r"|match-ip-address|match-interface|servercert|ssl-certificate|group-name|ssid|sslvpn-portal|portal|certificate|schedule|server-cert)\s+)(.*)$",
+    re.IGNORECASE,
+)
+_FGT_USER_RE = re.compile(r"^\s*set\s+(?:username|user|user-?name|login-?name|email-?from)\s+" + _N, re.IGNORECASE)
+_FGT_HOST_RE = re.compile(r"^\s*set\s+hostname\s+" + _N, re.IGNORECASE)
+_FGT_DOMAIN_RE = re.compile(r"^\s*set\s+(?:fqdn|wildcard-fqdn|domain|domain-name|search-domain|dns-suffix)\s+\"?(?:\*\.)?(?P<n>[^\s\"]+)", re.IGNORECASE)
+_FGT_EDIT_RE = re.compile(r"^\s*edit\s+" + _N, re.IGNORECASE)
+_FGT_SETNAME_RE = re.compile(r"^\s*set\s+name\s+" + _N, re.IGNORECASE)
+_FGT_SKIP_EDIT = ("system replacemsg", "system custom-language", "system session-helper", "firewall internet-service",
+                  "firewall service category", "dlp ")
+_PORT_NAME_RE = re.compile(
+    r"^(?:port|wan|lan|dmz|internal|mgmt|ha|modem|fortilink|wifi|npu\w*|x|s|a|b|loopback|any|ssl\.\w+|l2t\.\w+|naf\.\w+|virtual-wan-link)[\d\-_/.]*$",
+    re.IGNORECASE)
+_LDAP_PART_RE = re.compile(r"\b(dc|cn|ou|o|uid)=([^,\"=]+)", re.IGNORECASE)
+
+# Built-in names that identify nobody and carry meaning for the reader
+_BUILTIN_NAMES = frozenset("""
+any all none always never default global root local console line enable login exec null management mgmt n/a unknown
+radius tacacs tacacs+ ldap krb5 if-authenticated is the for and to on has was are in out input output from with not
+vr-default vr-mgmt vr-control v1v2c_ro v1v2c_rw v1v2cnotifygroup v1v2cnotifyparam v1v2cnotifyfilter defaultuserview
+defaultadminview defaultnotifyview admin_view initial initialmd5 initialsha initialmd5des initialshades s0 class-default
+super_admin prof_admin super_admin_readonly g-default certificate-inspection deep-inspection no-inspection
+custom-deep-inspection sslvpn_tunnel_addr1 fabric_device firewall_auth_portal_address full-access tunnel-access web-access
+fortinet_factory fortinet_ssl fortinet_ca_ssl fortinet_ca_untrusted fortinet_wifi fortinet_gui_server
+all_tcp all_udp all_icmp all_icmp6 http https dns ssh telnet ftp ftp_get ftp_put smtp smtps imap imaps pop3 pop3s ping ping6
+traceroute ntp snmp syslog smb samba rdp sip h323 ike esp ah gre l2tp pptp dhcp dhcp6 bgp ospf rip tftp nfs kerberos
+ldap_udp ms-sql mysql squid socks vnc x-windows winframe rtsp mms radius-old rsh finger gopher wais nntp irc
+email web file access authentication network voip tunneling com net org edu gov example
+""".split())
+
+# CLI words: a name equal to one of these is replaced where it is defined or quoted,
+# never everywhere, because that would destroy the configuration syntax.
+_CLI_WORDS = _BUILTIN_NAMES | COMMON_WEAK_SECRETS | frozenset("""
+aaa access accounting action active add address admin alias allow area arp auth authorization auto bandwidth banner
+bridge broadcast buffer cable class clock community config configure connected control cost create crypto data
+database dead debug delete deny description destination device dhcp disable display domain dot1q down duplex dynamic
+edit eigrp encapsulation encryption end engine established event exit export extended external filter firewall flow
+forwarding full gateway group guest half hello help host hostname icmp id igmp import inactive inside inspect interface
+internal internet interval ip ipsec ipv4 ipv6 isakmp isis key lan last level limit link list load location log logging
+loopback mac map mask match max member memory metric min mirror mode monitor mpls mtu multicast name nat neighbor
+netmask next no node notify object off option other outside override password path peer permit pim policy pool port
+ports power primary printer printers priority private process profile protocol proxy public qos query queue range rate
+read redistribute reload remark remote replace restart reverse route router routing rule run running save schedule
+secondary secret security sequence serial server servers service services session set shared show shutdown source spanning-tree
+speed ssid ssl standard standby start state static statistics status storm subnet summary switch switchport system
+tag target tcp template terminal text time timeout timer track traffic trap traps trunk trust tunnel type udp unicast
+unit up update uplink user username users version vdom view virtual vlan vlans voice vpn vrf vty wan wireless wildcard write zone
+""".split())
+
+_NAME_TOKEN_RE = re.compile(r"[A-Za-z0-9_\-]+")
+_OUR_TOKEN_RE = re.compile(r"(?:NODE|VRF|VLAN|DOMAIN|USER|EMAIL|SERIAL|OBJ|POLICY|ACL|RMAP)_\d{3,}")
+
+
+_ALNUM_RE = re.compile(r"[A-Za-z0-9]")
+
+
+def _is_maskable_name(smap: SessionMap, name: str) -> bool:
+    if not name or name.isdigit() or name.startswith("<") or name.lower() in _BUILTIN_NAMES:
+        return False
+    if name in smap.reverse or not _ALNUM_RE.search(name):
+        return False
+    if "." in name and _IPV4_RE.fullmatch(name.split("/")[0]):
+        return False
+    if ":" in name and _IPV6_RE.fullmatch(name.split("/")[0]):
+        return False
+    return True
+
+
+def _can_propagate(name: str) -> bool:
+    """True when replacing every whole-token copy is safe for the CLI syntax."""
+    # CLI keywords are lowercase, so a VLAN called "Guest" is safe to replace but "guest" is not
+    if name in _CLI_WORDS or name.lower() in _BUILTIN_NAMES or name.isdigit():
+        return False
+    return len(name) >= 3 or (len(name) == 2 and any(c.isdigit() for c in name) and name[0].isalpha())
+
+
+def _pass3c_names(run: _Run, f: _FileWorkingState) -> None:
+    """Find names where they are defined or referenced and replace them in place."""
+    smap = run.smap
+    rules: List[NameRule] = []
+    if f.speaks("cisco_ios"):
+        rules += _CISCO_NAMES
+    if f.speaks("exos"):
+        rules += _EXOS_NAMES
+    in_vlan = False
+    cisco, fortigate = f.speaks("cisco_ios"), f.speaks("fortigate")
+    seen = "\n".join(f.lines).lower()
+    rules = [r for r in rules + _GENERIC_NAMES[:-1] if r[0] in seen]
+    if not re.search(r"name\s*:", seen):  # "devname=" on every log line would trigger this rule for nothing
+        rules = [r for r in rules if r[0] != "name"]
+
+    def _mask(idx: int, raw: str, prefix: str, cat: str) -> str:
+        name = _strip_quotes(raw)
+        if not _is_maskable_name(smap, name):
+            return raw
+        tok = smap.get_or_create_token(name, prefix, cat)
+        run.change(f, idx, cat, name, tok)
+        return _requote(raw, tok)
+
+    def _apply(idx: int, line: str, rx: "re.Pattern[str]", prefix: str, cat: str) -> str:
+        return rx.sub(lambda m: _splice(m, "n", _mask(idx, m.group("n"), prefix, cat)), line)
+
+    for idx, line in enumerate(f.lines):
+        if not line or line.isspace():
+            continue
+        new = line
+        if "@" in new:
+            def _email(m: "re.Match[str]") -> str:
+                tok = smap.get_or_create_token(m.group(1), "EMAIL", "email")
+                run.change(f, idx, "email", m.group(1), tok)
+                return tok
+            new = _EMAIL_RE.sub(_email, new)
+
+        low = new.lower()
+        plain = new.isascii()
+        if fortigate:
+            s = low.lstrip()
+            block, path = f.ctx[idx]
+            if s.startswith("edit ") and block and not block.startswith(_FGT_SKIP_EDIT):
+                m = _FGT_EDIT_RE.match(new)
+                name = _strip_quotes(m.group("n")) if m else ""
+                if m and not (block == "system interface" and _PORT_NAME_RE.match(name)):
+                    if block == "system interface":
+                        kind = ("VLAN", "vlan_name")
+                    elif block in ("system admin", "user local", "system snmp user", "system api-user"):
+                        kind = ("USER", "username")
+                    elif block in ("router access-list", "router prefix-list", "router access-list6", "router prefix-list6"):
+                        kind = ("ACL", "acl")
+                    elif block == "router route-map":
+                        kind = ("RMAP", "route_map")
+                    else:
+                        kind = ("OBJ", "object")
+                    new = _apply(idx, new, _FGT_EDIT_RE, *kind)
+            elif s.startswith("set "):
+                new = _apply(idx, new, _FGT_HOST_RE, "NODE", "hostname")
+                if "=" not in new:
+                    new = _apply(idx, new, _FGT_USER_RE, "USER", "username")
+                new = _apply(idx, new, _FGT_DOMAIN_RE, "DOMAIN", "domain")
+                if s.startswith("set name") and block != "system snmp community":
+                    if block == "system snmp user":
+                        kind = ("USER", "username")
+                    elif "policy" in block:
+                        kind = ("POLICY", "policy")
+                    else:
+                        kind = ("OBJ", "object")
+                    new = _apply(idx, new, _FGT_SETNAME_RE, *kind)
+                m = _FGT_REF_RE.match(new)
+                if m:
+                    key = m.group(2).lower()
+                    is_intf = "int" in key and "point" not in key or key == "device"
+
+                    def _ref(r: "re.Match[str]") -> str:
+                        name = _strip_quotes(r.group("n"))
+                        if _PORT_NAME_RE.match(name):
+                            return r.group(0)
+                        if is_intf:
+                            kind = ("VLAN", "vlan_name")
+                        elif key.startswith("route-map"):
+                            kind = ("RMAP", "route_map")
+                        elif "list" in key or key == "match-ip-address":
+                            kind = ("ACL", "acl")
+                        elif key.startswith("user"):
+                            kind = ("USER", "username")
+                        else:
+                            kind = ("OBJ", "object")
+                        return _mask(idx, r.group("n"), *kind)
+
+                    new = m.group(1) + re.sub(_N, _ref, m.group(3))
+            if "dc=" in low:
+                def _dn(m: "re.Match[str]") -> str:
+                    kind = ("DOMAIN", "domain") if m.group(1).lower() == "dc" else ("OBJ", "object")
+                    return f"{m.group(1)}={_mask(idx, m.group(2), *kind)}"
+                new = _LDAP_PART_RE.sub(_dn, new)
+
+        if cisco:
+            if ("vlan" in low or not plain) and _CISCO_VLAN_RE.match(new):
+                in_vlan = True
+            elif low.lstrip().startswith("name "):
+                kind = ("VLAN", "vlan_name") if in_vlan else ("OBJ", "object")
+                new = _apply(idx, new, _CISCO_NAME_RE, *kind)
+            elif not new[0].isspace():
+                in_vlan = False
+
+        for trigger, rx, prefix, cat in rules:
+            if trigger in low:
+                new = _apply(idx, new, rx, prefix, cat)
+        if ("#" in new or ">" in new or "$" in new) and _PROMPT_HINT_RE.match(new):
+            new = _apply(idx, new, _GENERIC_NAMES[-1][1], "NODE", "hostname")
+        # "F" is for Fortinet serials, which the masking pattern only accepts in capitals
+        if (("F" in new or "serial" in low or "sn" in low or "s/n" in low or "board id" in low or not plain)
+                and _SERIAL_HINT_RE.search(new)):
+            for rx in _SERIAL_RES:
+                new = _apply(idx, new, rx, "SERIAL", "serial")
+        f.lines[idx] = new
+
+
+def _pass3d_propagate_names(run: _Run, files: List[_FileWorkingState]) -> None:
+    """Replace every remaining whole-token copy of each known name in all files."""
+    smap = run.smap
+    names = [(real, tok, smap.token_types[tok]) for tok, real in smap.reverse.items()
+             if smap.token_types[tok] in _NAME_CATEGORIES]
+    exact: Dict[str, Tuple[str, str]] = {}
+    folded: Dict[str, Tuple[str, str]] = {}
+    special: List[Tuple[str, str, str]] = []
+    context_only: List[Tuple[str, str, str]] = []
+    for real, tok, cat in names:
+        if not _can_propagate(real):
+            context_only.append((real, tok, cat))
+            run.warnings.append(
+                f"{tok}: this name is very short or a common CLI word, so only recognised uses were replaced. Review the output.")
+        elif _NAME_TOKEN_RE.fullmatch(real):
+            exact[real] = (tok, cat)
+            if re.search(r"[\d_\-]", real) or cat in _FOLDED_CATEGORIES:
+                folded.setdefault(real.lower(), (tok, cat))
+        else:
+            special.append((real, tok, cat))
+    special.sort(key=lambda t: -len(t[0]))
+
+    # Truncated hostnames: every prefix of 6+ characters points at its full name
+    prefixes: Dict[str, str] = {}
+    for real, tok in smap.known_hostnames.items():
+        for n in range(6, len(real)):
+            prefixes.setdefault(real[:n].lower(), tok)
+
+    ctx_rules: List[Tuple[re.Pattern[str], str, str, str, bool]] = []
+    for real, tok, cat in context_only:
+        esc = re.escape(real)
+        ctx_rules.append((re.compile(rf'(?<==)"{esc}"|(?<=\s)"{esc}"'), f'"{tok}"', real, cat, True))
+        if cat == "username":
+            ctx_rules.append((re.compile(rf"(?<=user ){esc}(?![\w\-])|(?<=username ){esc}(?![\w\-])|(?<=by ){esc}(?![\w\-])"
+                                         rf"|(?<=user=){esc}(?![\w\-])|(?<=user: ){esc}(?![\w\-])", re.IGNORECASE), tok, real, cat, False))
+        elif cat == "hostname":
+            ctx_rules.append((re.compile(rf"^{esc}(?=(?:\([\w\-]+\))?[#>])"), tok, real, cat, False))
+
+    for f in files:
+        blob = "\n".join(f.lines)
+        blob_low = blob.lower()
+        active = []
+        for real, tok, cat in special:
+            fold = cat in _FOLDED_CATEGORIES
+            if (real.lower() in blob_low) if fold else (real in blob):
+                pat = re.compile(rf"(?<![A-Za-z0-9_\-]){re.escape(real)}(?![A-Za-z0-9_\-])", re.IGNORECASE if fold else 0)
+                active.append((pat, real.lower() if fold else real, fold, real, tok, cat))
+        word_blob = _words_only(blob)
+        table: Dict[str, Tuple[str, str]] = {}
+        for t in dict.fromkeys(word_blob.split()):
+            low = t.lower()
+            if t not in exact and low not in folded and low not in prefixes:
+                continue
+            if t in exact:
+                table[t] = exact[t]
+            elif _OUR_TOKEN_RE.fullmatch(t) and t in smap.reverse:
+                continue
+            elif t.lower() in folded and t.lower() not in _CLI_WORDS:
+                tok, cat = folded[t.lower()]
+                if cat not in _FOLDED_CATEGORIES:  # case-sensitive object: its own token
+                    tok = smap.get_or_create_token(t, _OUR_PREFIX[cat], cat)
+                table[t] = (tok, cat)
+            elif t.lower() in prefixes and re.search(r"[\d_\-]", t) and t.lower() not in _CLI_WORDS:
+                full = prefixes[t.lower()]
+                tok = smap.get_or_create_token(t, "NODE", "hostname", track=False)
+                table[t] = (tok, "hostname")
+                run.warnings.append(f"{f.label}: Possible truncated hostname masked as {tok}; it may be the start of {full}.")
+        ctx_active = [r for r in ctx_rules if r[2].lower() in blob_low]
+        if not (active or table or ctx_active):
+            continue
+        # One alternation of the names actually present is far cheaper than a callback per word
+        table_re = None
+        if table:
+            alts = "|".join(re.escape(t) for t in sorted(table, key=len, reverse=True)) if len(table) <= 60 else None
+            table_re = re.compile(rf"(?<![A-Za-z0-9_\-])(?:{alts})(?![A-Za-z0-9_\-])") if alts else _NAME_TOKEN_RE
+
+        # Only lines that hold at least one of the names need any work
+        todo: Set[int] = set()
+        starts = _line_starts(f.lines)
+        low_starts = starts if len(blob_low) == len(blob) else _line_starts(blob_low.split("\n"))
+        for _pat, needle, fold, _real, _tok, _cat in active:
+            _add_lines_with(needle, blob_low if fold else blob, low_starts if fold else starts, todo)
+        for r in ctx_active:
+            _add_lines_with(r[2].lower(), blob_low, low_starts, todo)
+        if len(table) <= 60:
+            for t in table:
+                _add_lines_with(t, blob, starts, todo)
+        else:
+            names_here = frozenset(table)
+            todo.update(i for i, x in enumerate(word_blob.split("\n")) if not names_here.isdisjoint(x.split()))
+        if not blob.isascii():
+            todo.update(i for i, x in enumerate(f.lines) if not x.isascii())
+
+        for idx in sorted(todo):
+            new = f.lines[idx]
+            for pat, needle, fold, real, tok, cat in active:
+                if needle in (new.lower() if fold else new):
+                    new, n = pat.subn(lambda _m: tok, new)
+                    if n:
+                        run.change(f, idx, cat, real, tok)
+            if table_re is not None:
+                def _sub(m: "re.Match[str]") -> str:
+                    hit = table.get(m.group(0))
+                    if hit is None:
+                        return m.group(0)
+                    run.change(f, idx, hit[1], m.group(0), hit[0])
+                    return hit[0]
+                new = table_re.sub(_sub, new)
+            for pat, repl, real, cat, fgt_only in ctx_active:
+                if fgt_only and f.vendor != "fortigate":
+                    continue
+                new, n = pat.subn(lambda _m: repl, new)
+                if n:
+                    run.change(f, idx, cat, real, repl.strip('"'))
+            f.lines[idx] = new
+
+
+_FQDN_RE = re.compile(
+    r"(?:(?<=_\d{3}\.)|(?<![A-Za-z0-9_\-.@/\\]))((?:[A-Za-z0-9](?:[A-Za-z0-9\-]*[A-Za-z0-9])?\.)+"
+    r"(?:com|net|org|edu|gov|mil|int|info|biz|local|lan|corp|internal|intranet|example|test|home|cloud|tech|online|site"
+    r"|(?!py|sh|gz|db|so|js|md|tx|rx)[a-z]{2}))(?![A-Za-z0-9_\-]|\.[A-Za-z0-9])",
+    re.IGNORECASE)
+_FQDN_END_RE = re.compile(  # the last label alone; anchored on "." so it is quick
+    r"\." + _FQDN_RE.pattern[_FQDN_RE.pattern.index("(?:com|") : _FQDN_RE.pattern.rindex(")(?!")]
+    + _FQDN_RE.pattern[_FQDN_RE.pattern.rindex("(?!") :], re.IGNORECASE)
+_FQDN_AFTER_SLASH_RE = re.compile(r"(?<=//)" + _FQDN_RE.pattern[_FQDN_RE.pattern.index("(("):], re.IGNORECASE)
+
+
+def _pass3e_fqdns(run: _Run, f: _FileWorkingState) -> None:
+    starts = _line_starts(f.lines)
+    todo = {bisect_right(starts, m.start()) - 1 for m in _FQDN_END_RE.finditer("\n".join(f.lines))}
+    for idx in sorted(todo):
+        line = f.lines[idx]
+
+        def _sub(m: "re.Match[str]") -> str:
+            name = m.group(1)
+            if not re.search(r"[A-Za-z]{2}", name.rsplit(".", 1)[0]):
+                return name
+            tok = run.smap.get_or_create_token(name, "DOMAIN", "domain")
+            run.change(f, idx, "domain", name, tok)
+            return tok
+
+        new = _FQDN_RE.sub(_sub, line)
+        if "//" in new:
+            new = _FQDN_AFTER_SLASH_RE.sub(_sub, new)
+        f.lines[idx] = new
+
+
+# ---------------------------------------------------------------------------
+# Pass 4: ASNs, MACs, IPv6, IPv4
+# ---------------------------------------------------------------------------
+
+_ASN = r"\d+(?:\.\d+)?"
+_ASN_CONTEXT_RE = re.compile(
+    r"(\b(?:(?:router|redistribute)\s+bgp|remote-as(?:-number)?|local-as|AS-number|peer-as|autonomous-system|set\s+as"
+    r"|confederation\s+identifier|confederation-id|AS\s+number|(?-i:ASN?))\s*[:=#]?\s*)(" + _ASN + r")\b(?!\.?\d|:\d)",
+    re.IGNORECASE)
+_ASN_LIST_RE = re.compile(
+    r"(\b(?:confederation\s+peers|as-path\s+prepend(?!\s+last-as)|set-aspath|as-path\s+access-list\s+\S+\s+(?:permit|deny))\s+)([^\n]*)",
+    re.IGNORECASE)
+_ASN_IN_LIST_RE = re.compile(r"(?<![\d\[\-{,.])(" + _ASN + r")(?![\d\]\-},])")
+_ASN_PAIR_LINE_RE = re.compile(
+    r"(\b(?:route-target|rd|community|communities|extcommunity|extcommunity-list|community-list|comm-list|set-community|set-extcommunity-\w+|rt)\b)([^\n]*)",
+    re.IGNORECASE)
+_ASN_PAIR_RE = re.compile(r"(?<![\d.])(?<!\d:)(" + _ASN + r")(?=:\d+(?![\d:]))")
+_ASN_SUMMARY_RE = re.compile(r"^(\s*[0-9A-Fa-f:.]+\s+4\s+)(" + _ASN + r")(?=\s+\d)", re.MULTILINE)
+_ASN_HINT_RE = re.compile(r"as|bgp|commun|route-target|\brd\b|\brt\b|\s4\s", re.IGNORECASE)
+
+
+def _asn_kinds(text: str, low: str) -> Tuple[bool, bool, bool, bool]:
+    """Which of the four ASN patterns (list, context, pair, summary) could match at all."""
+    if not text.isascii():
+        return True, True, True, True
+    confed = "confederation" in low
+    return (
+        confed or "as-path" in low or "set-aspath" in low,
+        confed or "bgp" in low or "-as" in low or "as-number" in low or "AS" in text or "autonomous" in low
+        or ("as" in low and ("set" in low or "number" in low)),
+        ":" in text and ("rt" in low or "rd" in low or "comm" in low or "route-target" in low),
+        "4" in text and "4" in text.split(),
+    )
+
+
+def sub_asns(text: str, fn: Callable[[str], str]) -> str:
+    """Apply `fn` to every AS number in a recognised context.
+
+    Shared by sanitizing and re-hydration so both sides always see the same contexts.
+    """
+    in_list, context, pair, summary = _asn_kinds(text, text.lower())
+    if in_list:
+        text = _ASN_LIST_RE.sub(lambda m: m.group(1) + _ASN_IN_LIST_RE.sub(lambda n: fn(n.group(1)), m.group(2)), text)
+    if context:
+        text = _ASN_CONTEXT_RE.sub(lambda m: m.group(1) + fn(m.group(2)), text)
+    if pair:
+        text = _ASN_PAIR_LINE_RE.sub(lambda m: m.group(1) + _ASN_PAIR_RE.sub(lambda n: fn(n.group(1)), m.group(2)), text)
+    if summary:
+        text = _ASN_SUMMARY_RE.sub(lambda m: m.group(1) + fn(m.group(2)), text)
+    return text
+
+
+_ASN_NEEDLES = ("confederation", "as-path", "aspath", "bgp", "-as", "as-number", "autonomous", "comm", "route-target")
+_ASN_NEEDLE_RES = (re.compile(r"set(?=\s+as)"), re.compile(r"as(?=\s+number)"), re.compile(r"r[td]\b(?<=\b..)"),
+                   re.compile(r"4(?=\s)(?<=\s4)"))
+
+
+def _asn_lines(lines: List[str]) -> Set[int]:
+    """Indexes of the lines in which `sub_asns` could find something."""
+    blob = "\n".join(lines)
+    if not blob.isascii():
+        return {i for i, x in enumerate(lines) if _ASN_HINT_RE.search(x)}
+    low = blob.lower()
+    starts = _line_starts(lines)
+    out: Set[int] = set()
+    _add_lines_with("AS", blob, starts, out)
+    for needle in _ASN_NEEDLES:
+        _add_lines_with(needle, low, starts, out)
+    for rx in _ASN_NEEDLE_RES:
+        out.update(bisect_right(starts, m.start()) - 1 for m in rx.finditer(low))
+    return {i for i in out if any(_asn_kinds(lines[i], lines[i].lower())) and _ASN_HINT_RE.search(lines[i])}
+
+
+# The RFC 1918 blocks themselves are public knowledge and stay as they are
+PRIVATE_BLOCK_RE = re.compile(
+    r"10\.0\.0\.0(?:/8(?!\d)|\s+(?:mask\s+)?(?:255\.0\.0\.0|0\.255\.255\.255)(?!\d))"
+    r"|172\.16\.0\.0(?:/12(?!\d)|\s+(?:mask\s+)?(?:255\.240\.0\.0|0\.15\.255\.255)(?!\d))"
+    r"|192\.168\.0\.0(?:/16(?!\d)|\s+(?:mask\s+)?(?:255\.255\.0\.0|0\.0\.255\.255)(?!\d))"
+)
+_VERSION_BEFORE_RE = re.compile(r"\b(?:version|ver|firmware|bootrom|bios|build)\b[\s:=,v\"]*$", re.IGNORECASE)
+_V4_CONTEXT_RE = re.compile(
+    r"ver|firmware|bootrom|bios|build|mask|wildcard|\b(?:10\.0|172\.16|192\.168)\.0\.0\b|\d\s+(?:128|192|224|240|248|252|254)\.0\.0\.0", re.IGNORECASE)
+_MASK_BEFORE_RE = re.compile(r"(?:\d{1,3}(?:\.\d{1,3}){3}|\b(?:mask|netmask|wildcard|wildcard-mask|subnet-mask))[\s:]+$", re.IGNORECASE)
+_PREFIX4_RE = re.compile(
+    r"(?<![\d.])((?:\d{1,3}\.){3}\d{1,3})(?=/(\d{1,2})(?!\d)|\s+(?:mask\s+|netmask\s+)?((?:\d{1,3}\.){3}\d{1,3})(?![\d.]))")
+_PREFIX6_RE = re.compile(r"([0-9A-Fa-f:]*::?[0-9A-Fa-f:]*)/(\d{1,3})(?!\d)")
+_PREFIX6_HINT_RE = re.compile(r":[0-9A-Fa-f:]*/\d")
+_VLAN_ID_RE = re.compile(r"\b(?:vlan|tag|vlanid)\s+(\d{1,4})\b", re.IGNORECASE)
+_TUNNEL_KEY_RE = re.compile(r"^\s*tunnel\s+key\s+(\d+)\b", re.IGNORECASE)
+
+
+def _collect_prefixes(run: _Run, files: List[_FileWorkingState]) -> None:
+    """Learn the subnet sizes in use so mapped network addresses stay aligned."""
+    public_warned = False
+    for f in files:
+        blob = "\n".join(f.lines)
+        # A mask may sit on the next line, so other lines are blanked instead of dropped
+        v4_lines = "\n".join(x if x.count(".") >= 3 or not x or x.isspace() else "x" for x in f.lines)
+        for addr, plen, mask in set(_PREFIX4_RE.findall(v4_lines)):
+            ip = _parse_ipv4(addr)
+            if ip is None:
+                continue
+            if plen:
+                length = int(plen)
+            else:
+                mk = _parse_ipv4(mask)
+                if mk is None or int(mk) == 0:
+                    continue
+                if mk.packed[0] >= 128 and _is_contiguous_netmask(mk):
+                    length = bin(int(mk)).count("1")
+                elif _is_contiguous_wildcard(mk):
+                    length = 32 - bin(int(mk)).count("1")
+                else:
+                    continue
+            if not 1 <= length < 24:
+                continue
+            if not run.smap.pin_ipv4_prefix(ip, length) and not public_warned and _is_public_ipv4(ip):
+                public_warned = True
+                run.warnings.append(
+                    f"{f.label}: Public prefixes larger than /24 are present; their /24s are mapped separately, "
+                    "so containment in the larger public prefix is not preserved.")
+        if "::" in blob or "/" in blob:
+            v6_lines = "\n".join(x for x in f.lines if "/" in x and ":" in x and _PREFIX6_HINT_RE.search(x))
+            for addr, plen in set(_PREFIX6_RE.findall(v6_lines)):
+                try:
+                    ip6 = ipaddress.IPv6Address(addr)
+                except ValueError:
+                    continue
+                if int(plen) < 64:
+                    run.smap.pin_ipv6_prefix(ip6, int(plen))
+
+
+_MAC_DOTTED_HINT_RE = re.compile(r"\.[0-9A-Fa-f]{4}\.")
+_PRIVATE_BLOCK_STARTS = frozenset({"10.0.0.0", "172.16.0.0", "192.168.0.0"})
+
+
+def _may_hold_mac(line: str) -> bool:
+    return line.count(":") >= 5 or line.count("-") >= 5 or (line.count(".") >= 2 and bool(_MAC_DOTTED_HINT_RE.search(line)))
+
+
+def _v4_needs_context(line: str, low: str) -> bool:
+    """Exact replacement for `_V4_CONTEXT_RE.search(line)` that avoids the regex on most lines."""
+    if (".0.0" in line or "ver" in low or "mask" in low or "wildcard" in low or "build" in low or "firmware" in low
+            or "bios" in low or "bootrom" in low or not line.isascii()):
+        return bool(_V4_CONTEXT_RE.search(line))
+    return False
+
+
+def _pass4_network_values(run: _Run, files: List[_FileWorkingState]) -> None:
+    smap = run.smap
+    for f in files:
+        asn_lines = _asn_lines(f.lines)
+        for idx, line in enumerate(f.lines):
+            if not line:
+                continue
+            new = line
+            # The values replaced below are digits and hex, so these keywords stay valid
+            low = line.lower()
+
+            if idx in asn_lines:
+                def _asn(raw: str) -> str:
+                    parsed = _normalize_asn(raw)
+                    if parsed is None or parsed[0] in _RESERVED_ASNS or str(parsed[0]) in smap.asn_reverse:
+                        return raw
+                    fake = str(smap.map_asn(parsed[0]))
+                    run.change(f, idx, "asn", raw, fake)
+                    return fake
+                new = sub_asns(new, _asn)
+
+            if _may_hold_mac(new):
+                def _mac(m: "re.Match[str]") -> str:
+                    raw = m.group(1)
+                    norm = _normalize_mac(raw)
+                    if norm in ("0" * 12, "f" * 12) or int(norm[1], 16) & 1:
+                        run.keep(f, idx, "mac_multicast", raw)
+                        return raw
+                    fake = smap.map_mac(raw)
+                    run.change(f, idx, "mac", raw, fake)
+                    return fake
+                new = _MAC_RE.sub(_mac, new)
+
+            if "::" in new or new.count(":") >= 7:
+                def _v6(m: "re.Match[str]") -> str:
+                    raw = m.group(1)
+                    try:
+                        ip = ipaddress.IPv6Address(raw)
+                    except ValueError:
+                        return raw
+                    if ip.is_loopback or ip.is_unspecified or ip.is_link_local or ip.is_multicast:
+                        run.keep(f, idx, "ipv6_reserved", raw)
+                        if ip.is_link_local and ip.packed[11:13] == b"\xff\xfe":
+                            run.warn(f, idx, "Link-local IPv6 address is left unchanged but is derived from a real MAC address.")
+                        return raw
+                    fake = smap.map_ipv6(ip)
+                    run.change(f, idx, "ipv6", ip.compressed, fake)
+                    return fake
+                new = _IPV6_RE.sub(_v6, new)
+
+            if new.count(".") >= 3:
+                src = new
+                # Known addresses can skip the context checks unless the line needs them
+                plain_line = not _v4_needs_context(src, low)
+
+                def _v4(m: "re.Match[str]") -> str:
+                    raw = m.group(1)
+                    if plain_line and raw in smap.ip4_map:
+                        fake = smap.ip4_map[raw]
+                        run.change(f, idx, "ipv4", raw, fake)
+                        return fake
+                    ip = _parse_ipv4(raw)
+                    if ip is None:
+                        return raw
+                    before = src[max(0, m.start() - 40) : m.start()]
+                    first = ip.packed[0]
+                    kind = None
+                    if raw == "0.0.0.0":
+                        kind = "unspecified"
+                    elif raw == "255.255.255.255":
+                        kind = "broadcast_or_mask"
+                    elif first == 255:
+                        kind = "netmask"
+                    elif first == 0:
+                        kind = "wildcard"
+                    elif not plain_line and _VERSION_BEFORE_RE.search(before):
+                        kind = "software_version"
+                    elif ip.packed[3] in (0, 255) and (_is_contiguous_netmask(ip) or _is_contiguous_wildcard(ip)) and _MASK_BEFORE_RE.search(before):
+                        kind = "netmask"
+                    elif first == 127:
+                        kind = "loopback"
+                    elif 224 <= first <= 239:
+                        kind = "multicast"
+                    elif first == 169 and ip.packed[1] == 254:
+                        kind = "link_local"
+                    elif (first in (10, 172, 192) and str(ip) in _PRIVATE_BLOCK_STARTS
+                          and PRIVATE_BLOCK_RE.match(src, m.start())):
+                        kind = "private_block"
+                    if kind:
+                        run.keep(f, idx, kind, raw)
+                        smap.kept_addresses.add(raw)
+                        return raw
+                    fake = smap.map_ipv4(ip)
+                    run.change(f, idx, "ipv4", raw, fake)
+                    return fake
+
+                new = _IPV4_RE.sub(_v4, new)
+
+            if "vlan" in low or "tag" in low:
+                for vm in _VLAN_ID_RE.finditer(new):
+                    if 1 <= int(vm.group(1)) <= 4094:
+                        run.keep(f, idx, "vlan_id", vm.group(1))
+            if "tunnel" in low:
+                tk = _TUNNEL_KEY_RE.match(new)
+                if tk:
+                    run.keep(f, idx, "tunnel_key", tk.group(1))
+            f.lines[idx] = new
+
+
+# ---------------------------------------------------------------------------
+# Leak check
+# ---------------------------------------------------------------------------
+
+_SAFE_AFTER_KEYWORD = frozenset("""
+encryption policy password-policy enable enabled disable disabled required authentication authenticate local md5 sha
+simple-password encrypted hidden removed name chain type auth priv level is was are for of to and or not set the
+recovery prompt change changed expired none text key string authorization ro rw add delete mismatch incorrect invalid
+failed failure hex index security-model storage-type
+""".split())
+_SUSPICIOUS_PATTERNS: List[Tuple[str, "re.Pattern[str]"]] = [
+    ("password_keyword", re.compile(
+        r"(?:password|passwd|passphrase|[\w-]*-pwd)\d?(?![\w\-])[\"']?\s*[:=]?\s*(?:(?:hidden|encrypted|\d)\s+)?(\S+)", re.IGNORECASE)),
+    ("secret_keyword", re.compile(
+        r"(?:secret|psk|key-string|authentication-key|digest-key\s+\d+\s+md5|shared-key)\b[\"']?\s*[:=]?\s*(?:(?:local|remote|hex|ascii)\s+)?(?:(?:encrypted|\d)\s+)?(\S+)", re.IGNORECASE)),
+    ("community_keyword", re.compile(r"\bsnmp\S*\s.*?\bcommunity\s+(?:(?:hex|encrypted|readonly|readwrite)\s+)?(\S+)", re.IGNORECASE)),
+    ("api_token_keyword", re.compile(r"\b(?:api[-_]?key|api[-_]?token|bearer|token)\b\s*[:=]?\s*(\S+)", re.IGNORECASE)),
+    ("key_keyword", re.compile(r"\bkey\s+(?:\d\s+)?((?=\S*[A-Za-z])(?=\S*[\d!@#$%^&*])\S{6,})", re.IGNORECASE)),
+]
+_SUSPICIOUS_HINTS = ("pass", "secret", "psk", "key", "token", "bearer", "community", "pwd")
+_SUSPICIOUS_ANY: List[Tuple[str, "re.Pattern[str]"]] = [
+    ("fortigate_enc", re.compile(r"\bENC\s+[A-Za-z0-9+/=]{8,}")),
+    ("private_key_header", re.compile(r"-----BEGIN [A-Z0-9 ]+-----")),
+    ("password_hash", re.compile(r"\$(?:1|5|6|8|9|14|2[aby])\$[^\s\"]{6,}")),
+]
+
+
+def _is_safe_value(raw: str) -> bool:
+    value = raw.strip("\"',;:.()[]")
+    return (not value or value.startswith("<") or value.isdigit() or value.lower() in _SAFE_AFTER_KEYWORD
+            or bool(_OUR_TOKEN_RE.fullmatch(value)))
+
+
+def run_leak_check(files: List[SanitizedFile], smap: SessionMap) -> LeakCheckResult:
+    """Scan sanitized output for original values and suspicious patterns.
+
+    Findings never contain the value itself.
+    """
+    findings: List[LeakFinding] = []
+
+    def _add(label: str, ln: int, kind: str, detail: str) -> None:
+        findings.append(LeakFinding(label, ln, kind, detail))
+
+    simple: Dict[str, str] = {}
+    special: List[Tuple[str, str]] = []
+    descriptions: Dict[str, List[str]] = {}  # first word -> texts
+    for tok, real in smap.reverse.items():
+        cat = smap.token_types[tok]
+        if cat == "description":
+            if _is_distinctive_text(real):
+                descriptions.setdefault(real.split()[0], []).append(real)
+        elif cat in _NAME_CATEGORIES or cat == "email":
+            if _can_propagate(real):
+                if _NAME_TOKEN_RE.fullmatch(real):
+                    simple[real] = cat
+                else:
+                    special.append((real, cat))
+    real_macs = set(smap.mac_map)
+    ip_leaks: Dict[str, bool] = {}  # address text -> is it an original that should be gone?
+
+    def _is_leaked_ip(raw: str) -> bool:
+        if raw in smap.reverse:
+            return False
+        ip = _parse_ipv4(raw)
+        if ip is None or raw in smap.kept_addresses:
+            return False
+        return str(ip) in smap.ip4_map and str(ip) not in smap.reverse
+
+    for sf in files:
+        nums = sf.line_numbers or list(range(1, sf.content.count("\n") + 2))
+        # Placeholders are blanked so that a secret such as "REMOVED" cannot match them
+        blanked = _ANY_PLACEHOLDER_RE.sub("<>", sf.content)
+        lines = blanked.split("\n")
+        raw_lines = sf.content.split("\n")
+
+        for secret in smap._raw_secrets_ephemeral:
+            if len(secret) < 3 or secret not in blanked:
+                continue
+            loose = len(secret) >= 6
+            pat = re.compile(rf"(?<![A-Za-z0-9_]){re.escape(secret)}(?![A-Za-z0-9_])")
+            for i, line in enumerate(lines):
+                if secret in line and (loose or pat.search(line)):
+                    _add(sf.file_label, nums[i], "secret_leak",
+                         "A removed secret value appears to remain in the sanitized output.")
+
+        candidates = list(special)
+        if descriptions:
+            for word in descriptions.keys() & set(blanked.split()):
+                candidates += [(real, "description") for real in descriptions[word]]
+        for real, cat in candidates:
+            if real in blanked:
+                pat = re.compile(rf"(?<![A-Za-z0-9_\-]){re.escape(real)}(?![A-Za-z0-9_\-])")
+                for i, line in enumerate(lines):
+                    if real in line and pat.search(line):
+                        _add(sf.file_label, nums[i], f"original_{cat}_remaining",
+                             f"Original {cat} value still appears in sanitized output.")
+
+        # Names: whole words, and names embedded in a longer word (x_CORE-SW1)
+        bad_words: Dict[str, Tuple[str, str]] = {}
+        for word in set(_words_only(blanked).split()) if simple else ():
+            if word not in simple and "_" not in word and "-" not in word:
+                continue
+            if word in smap.reverse:
+                continue
+            if word in simple:
+                bad_words[word] = (f"original_{simple[word]}_remaining",
+                                   f"Original {simple[word]} value still appears in sanitized output.")
+                continue
+            parts = re.split(r"([_\-])", word)
+            if 1 < len(parts) <= 25:
+                for a in range(0, len(parts), 2):
+                    for b in range(a + 1, len(parts) + 1, 2):
+                        piece = "".join(parts[a:b])
+                        if len(piece) >= 5 and piece in simple:
+                            bad_words[word] = ("possible_name_remaining",
+                                               f"A longer word contains an original {simple[piece]} value.")
+
+        content_low = sf.content.lower()
+        hints = [h for h in _SUSPICIOUS_HINTS if h in content_low]
+        asn_lines = _asn_lines(lines) if smap.asn_map else ()
+        for i, line in enumerate(lines):
+            if not line:
+                continue
+            ln = nums[i]
+            if bad_words:
+                for word in _NAME_TOKEN_RE.findall(line):
+                    if word in bad_words:
+                        _add(sf.file_label, ln, *bad_words[word])
+            if line.count(".") >= 3:
+                for raw in _LOOSE_IPV4_RE.findall(line):
+                    leaked = ip_leaks.get(raw)
+                    if leaked is None:
+                        leaked = ip_leaks[raw] = _is_leaked_ip(raw)
+                    if leaked:
+                        _add(sf.file_label, ln, "original_ipv4_remaining",
+                             "Original ipv4 value still appears in sanitized output.")
+            if "::" in line or line.count(":") >= 7:
+                for m in _IPV6_RE.finditer(line):
+                    try:
+                        c = ipaddress.IPv6Address(m.group(1)).compressed
+                    except ValueError:
+                        continue
+                    if c in smap.ip6_map and c not in smap.reverse:
+                        _add(sf.file_label, ln, "original_ipv6_remaining",
+                             "Original ipv6 value still appears in sanitized output.")
+            if real_macs and _may_hold_mac(line):
+                for m in _MAC_RE.finditer(line):
+                    if _normalize_mac(m.group(1)) in real_macs:
+                        _add(sf.file_label, ln, "original_mac_remaining",
+                             "Original mac value still appears in sanitized output.")
+            if i in asn_lines:
+                left: List[str] = []
+
+                def _see(raw: str) -> str:
+                    p = _normalize_asn(raw)
+                    if p and p[0] in smap.asn_map and str(p[0]) not in smap.asn_reverse:
+                        left.append(raw)
+                    return raw
+                sub_asns(line, _see)
+                if left:
+                    _add(sf.file_label, ln, "original_asn_remaining",
+                         "Original asn value still appears in sanitized output.")
+
+            raw_line = raw_lines[i]
+            low = raw_line.lower()
+            for hint in hints:
+                if hint in low:
+                    break
+            else:
+                hint = ""
+            if hint:
+                for name, pat in _SUSPICIOUS_PATTERNS:
+                    if any(not _is_safe_value(m.group(1)) for m in pat.finditer(raw_line)):
+                        _add(sf.file_label, ln, name, f"Suspicious pattern '{name}' requires human review.")
+            if "$" in raw_line or "ENC" in raw_line or "BEGIN" in raw_line:
+                for name, pat in _SUSPICIOUS_ANY:
+                    if pat.search(raw_line):
+                        _add(sf.file_label, ln, name, f"Suspicious pattern '{name}' requires human review.")
+
+    findings.sort(key=lambda x: (x.file_label, x.line_number))
+    return LeakCheckResult(passed=not findings, findings=findings)
+
+
+# ---------------------------------------------------------------------------
+# Public API
+# ---------------------------------------------------------------------------
+
+
+def sanitize_bundle(
+    inputs: Sequence[Tuple[str, str]],
+    *,
+    mask_descriptions: bool = True,
+    sensitive_words: Optional[Sequence[str]] = None,
+    session_map: Optional[SessionMap] = None,
+) -> SanitizationResult:
+    """Sanitize one or more `(file_label, text)` inputs using a single session map.
+
+    Neutral labels (`file_1`, `file_2`, ...) are assigned in order if needed.
+    """
+    smap = session_map if session_map is not None else SessionMap()
+    smap.set_existing_inputs([text for _, text in inputs])
+    run = _Run(smap, mask_descriptions)
+
+    raw_words = sorted({w.strip() for w in (sensitive_words or []) if w and w.strip()}, key=lambda w: (-len(w), w))
+    word_res = [re.compile(rf"(?<![A-Za-z0-9]){re.escape(w)}(?![A-Za-z0-9])", re.IGNORECASE) for w in raw_words]
+
+    files: List[_FileWorkingState] = []
+    for i, (label, text) in enumerate(inputs, start=1):
+        f = _FileWorkingState(label or f"file_{i}", text, detect_vendor(text))
+        if f.vendor == "unknown":
+            msg = f"{f.label}: Unrecognized/unsupported vendor. MVP targets Cisco IOS/IOS-XE, FortiGate, and Extreme EXOS."
+            f.warnings.append(msg)
+            run.warnings.append(msg)
+        files.append(f)
+
+    # Secrets first, in every file, before any other value is touched
+    for f in files:
+        _remove_key_blocks(run, f)
+        if f.speaks("fortigate"):
+            _compute_fortigate_context(f)
+        _pass1_secrets(run, f, word_res, raw_words)
+    _pass2_propagate_secrets(run, files)
+
+    _collect_prefixes(run, files)
+    if mask_descriptions:
+        for f in files:
+            _pass3a_descriptions(run, f)
+        _pass3b_description_copies(run, files)
+    for f in files:
+        _pass3c_names(run, f)
+    _pass3d_propagate_names(run, files)
+    for f in files:
+        _pass3e_fqdns(run, f)
+    _pass4_network_values(run, files)
+    if smap.public_overflowed:
+        run.warnings.append("More than 515 public /24 networks: the extra ones were mapped into 240.0.0.0/4.")
+
+    sanitized = [
+        SanitizedFile(f.label, f.vendor, f.sha256, "\n".join(f.lines), f.warnings, f.nums) for f in files
+    ]
+    leak_result = run_leak_check(sanitized, smap)
+    if run.open_banners:
+        # Its text may continue on the next lines, where nothing marks it as banner text
+        leak_result.findings += [
+            LeakFinding(label, line, "unclosed_banner", "Banner text may continue, unmasked, on the lines after this one.")
+            for label, line in run.open_banners
+        ]
+        leak_result.findings.sort(key=lambda x: (x.file_label, x.line_number))
+        leak_result.passed = False
+    smap.wipe_secret_buffers()
+
+    return SanitizationResult(
+        files=sanitized,
+        session_map=smap,
+        changes=run.changes,
+        unchanged=run.unchanged,
+        warnings=run.warnings,
+        leak_check=leak_result,
+        ai_note=AI_BUNDLE_NOTE,
+    )
+
+
+def sanitize_text(
+    text: str,
+    *,
+    file_label: str = "file_1",
+    mask_descriptions: bool = True,
+    sensitive_words: Optional[Sequence[str]] = None,
+    session_map: Optional[SessionMap] = None,
+) -> SanitizationResult:
+    """Convenience wrapper to sanitize a single text snippet."""
+    return sanitize_bundle(
+        [(file_label, text)],
+        mask_descriptions=mask_descriptions,
+        sensitive_words=sensitive_words,
+        session_map=session_map,
+    )
+
+
+def build_audit_receipt(
+    result: SanitizationResult,
+    *,
+    overrides: Optional[Sequence[Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
+    """Build a JSON-serializable audit receipt with NO real values, secrets, or real filenames.
+
+    Always assigns/preserves neutral labels (`file_1`, `file_2`, ...) and reports
+    `outbound_network_calls: False`.
+
+    Overrides come from the caller, so nothing in them is copied as typed: labels
+    must belong to this session, types must be real finding types and line numbers
+    must exist in the file.
+    """
+    counts_by_type: Dict[str, int] = {}
+    changed_lines: Dict[str, Set[int]] = {}
+
+    # Map internal labels to guaranteed neutral labels (file_1, file_2, ...)
+    neutral_map: Dict[str, str] = {}
+    inputs_meta: List[Dict[str, Any]] = []
+    for idx, sf in enumerate(result.files, start=1):
+        neutral = f"file_{idx}"
+        neutral_map[sf.file_label] = neutral
+        changed_lines[neutral] = set()
+        inputs_meta.append(
+            {
+                "file_label": neutral,
+                "sha256": sf.sha256,
+                "vendor": sf.vendor,
+            }
+        )
+
+    neutral_labels = set(changed_lines)
+
+    def _neutral(label: Any) -> str:
+        text = str(label)
+        if text in neutral_map:
+            return neutral_map[text]
+        return text if text in neutral_labels else "unknown_file"
+
+    for ch in result.changes:
+        counts_by_type[ch.change_type] = counts_by_type.get(ch.change_type, 0) + 1
+        neutral = _neutral(ch.file_label)
+        changed_lines.setdefault(neutral, set()).add(ch.line_number)
+
+    safe_findings = [
+        {
+            "file_label": _neutral(f.file_label),
+            "line_number": f.line_number,
+            "finding_type": f.finding_type,
+        }
+        for f in result.leak_check.findings
+    ]
+
+    known_types = {f.finding_type for f in result.leak_check.findings}
+    last_line = {f"file_{i}": max(sf.line_numbers, default=0) for i, sf in enumerate(result.files, start=1)}
+    safe_overrides: List[Dict[str, Any]] = []
+    for ov in overrides or ():
+        if not isinstance(ov, dict):
+            continue
+        label = _neutral(ov.get("file_label", ""))
+        try:
+            line = int(ov.get("line_number", 0))
+        except (TypeError, ValueError, OverflowError):
+            line = 0
+        kind = str(ov.get("finding_type", ""))
+        safe_overrides.append(
+            {
+                "file_label": label,
+                "line_number": line if 0 < line <= last_line.get(label, 0) else 0,
+                "finding_type": kind if kind in known_types else "manual_override",
+                "acknowledged": True,
+            }
+        )
+
+    return {
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "tool_version": TOOL_VERSION,
+        "inputs": inputs_meta,
+        "counts_by_type": dict(sorted(counts_by_type.items())),
+        "changed_line_numbers": {
+            label: sorted(lines) for label, lines in sorted(changed_lines.items())
+        },
+        "leak_check": {
+            "passed": result.leak_check.passed,
+            "finding_count": len(safe_findings),
+            "findings": safe_findings,
+        },
+        "overrides": safe_overrides,
+        "outbound_network_calls": False,
+    }

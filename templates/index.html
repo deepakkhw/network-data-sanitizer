@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Network Data Sanitizer v0.3.0</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <!-- Header -->
+  <header class="site-header">
+    <div class="brand">
+      <div class="brand-row">
+        <h1>Network Data Sanitizer</h1>
+        <span id="version-badge" class="badge version">v0.3.0</span>
+      </div>
+      <div class="subtitle">Offline-first · 127.0.0.1 only · Standard mode · Zero telemetry</div>
+    </div>
+    <div class="header-actions">
+      <span id="vendor-badge" class="badge">Vendor: —</span>
+      <span id="status-msg" class="badge">Ready</span>
+      <button id="theme-btn" class="ghost" type="button" title="Toggle Dark / Light theme">Light Mode</button>
+      <button id="about-btn" class="ghost" type="button" title="About this tool and author">About</button>
+      <button id="wipe-btn" class="danger" type="button" title="Erase all data and the session map from memory">Hard Wipe</button>
+    </div>
+  </header>
+
+  <!-- Compact Privacy & Security Status Strip -->
+  <div class="security-strip" role="status" aria-live="polite">
+    <div class="strip-group">
+      <span class="strip-label">APP MODE</span>
+      <span class="strip-pill mode-pill"><span class="dot dot-ok"></span> Local Processing</span>
+      <span class="strip-pill mode-pill"><span class="dot dot-ok"></span> Zero Telemetry</span>
+      <span class="strip-pill mode-pill">127.0.0.1 Only</span>
+    </div>
+    <div class="strip-divider" aria-hidden="true"></div>
+    <div class="strip-group">
+      <span class="strip-label">SCAN STATUS</span>
+      <span id="strip-leak-status" class="strip-pill"><span class="dot dot-idle"></span> Leak Check: Pending</span>
+      <span class="strip-pill warn-pill">Human verification required</span>
+    </div>
+  </div>
+
+  <main class="container">
+    <!-- 3-Step Navigation with active / completed states -->
+    <nav class="step-nav" aria-label="Workflow steps">
+      <a id="nav-step-1" class="step-item active" href="#step-1">
+        <span class="step-circle" data-step="1">1</span>
+        <span class="step-label">1. Input</span>
+      </a>
+      <span class="step-connector" aria-hidden="true"></span>
+      <a id="nav-step-2" class="step-item" href="#step-2">
+        <span class="step-circle" data-step="2">2</span>
+        <span class="step-label">2. Sanitize &amp; Review</span>
+      </a>
+      <span class="step-connector" aria-hidden="true"></span>
+      <a id="nav-step-3" class="step-item" href="#step-3">
+        <span class="step-circle" data-step="3">3</span>
+        <span class="step-label">3. Restore AI Response</span>
+      </a>
+    </nav>
+
+    <!-- About Panel (hidden by default) -->
+    <section id="about-panel" class="card about-panel hidden" aria-label="About">
+      <div class="card-header">
+        <h2>About Network Data Sanitizer</h2>
+        <button id="about-close-btn" class="ghost small" type="button">Close</button>
+      </div>
+      <div class="about-grid">
+        <div>
+          <div class="about-label">Version</div>
+          <div id="about-version" class="about-value">v0.3.0</div>
+        </div>
+        <div>
+          <div class="about-label">Author</div>
+          <div id="about-author" class="about-value">Deepak Kumar</div>
+          <div class="muted" style="font-size: 0.8rem;">linkedin.com/in/engdeepak</div>
+        </div>
+        <div>
+          <div class="about-label">Mode</div>
+          <div class="about-value">Standard (last IPv4 octet unchanged)</div>
+        </div>
+        <div>
+          <div class="about-label">Supported Vendors</div>
+          <div class="about-value">Cisco IOS / IOS-XE · FortiGate · Extreme EXOS</div>
+        </div>
+      </div>
+      <p class="muted" style="margin: 10px 0 0;">
+        Runs strictly offline on 127.0.0.1 with zero telemetry and no external network calls.
+        Inputs and the session map stay in memory only and are wiped on exit or when you click Hard Wipe.
+        No tool can guarantee zero leaks — always review sanitized output before sharing.
+      </p>
+    </section>
+
+    <!-- STEP 1: Input -->
+    <section id="step-1" class="card">
+      <div class="card-header">
+        <div class="title-group">
+          <span class="section-num">1</span>
+          <h2>1. Input</h2>
+          <button class="help-btn" type="button" data-help-target="help-input" aria-expanded="false" aria-controls="help-input" title="Show help for Input">?</button>
+        </div>
+        <div class="controls">
+          <label class="inline" title="Replace interface descriptions, comments, banners, and SNMP location/contact with <DESC_001>">
+            <input id="mask-descriptions" type="checkbox" checked />
+            Mask Descriptions
+          </label>
+        </div>
+      </div>
+
+      <div id="help-input" class="help-box hidden">
+        <strong>How Input works:</strong> Drop one or more config/syslog files, or paste text directly below.
+        Files are added to the list; click × on a file to remove it.
+        Vendor detection runs automatically for Cisco IOS/IOS-XE, FortiGate, and Extreme EXOS (other formats trigger a warning).
+        <em>Mask Descriptions</em> replaces free-text descriptions, comments, and SNMP location/contact strings.
+        <em>Additional sensitive words</em> scrubs custom project names or internal keywords on every line.
+      </div>
+
+      <div id="drop-zone" class="drop-zone">
+        Drag and drop config or syslog files here, or
+        <label class="browse-link">
+          browse files
+          <input id="file-input" type="file" multiple class="sr-only" />
+        </label>
+      </div>
+      <div id="file-pills" class="file-pills"></div>
+
+      <textarea
+        id="raw-input"
+        placeholder="Paste Cisco IOS/IOS-XE, FortiGate, or Extreme EXOS configuration or syslog output here..."
+      ></textarea>
+
+      <div class="field-row">
+        <label class="muted" for="sensitive-words">
+          Additional sensitive words (comma-separated, scrubbed on every line):
+        </label>
+        <input id="sensitive-words" type="text" placeholder="e.g. ProjectFalcon, InternalCodeName" />
+      </div>
+
+      <div class="primary-action-bar">
+        <div class="action-hint muted">
+          Ready? Click <strong>Sanitize Configuration</strong> (or press <strong>Ctrl+Enter</strong>) to process locally in memory.
+        </div>
+        <button id="sanitize-btn" class="primary cta" type="button">Sanitize Configuration</button>
+      </div>
+    </section>
+
+    <!-- STEP 2: Sanitize & Review -->
+    <section id="step-2" class="card">
+      <div class="card-header">
+        <div class="title-group">
+          <span class="section-num">2</span>
+          <h2>2. Sanitize &amp; Review</h2>
+          <button class="help-btn" type="button" data-help-target="help-preview" aria-expanded="false" aria-controls="help-preview" title="Show help for Sanitize &amp; Review">?</button>
+        </div>
+        <div class="controls">
+          <button id="hide-originals-btn" class="ghost" type="button" title="Hide raw input, sensitive words, original diff column, Change Summary, and the restored response">Hide Originals</button>
+          <button id="copy-bundle-btn" class="primary" type="button" disabled title="Copy the AI instruction note and sanitized output only">Copy Clean Bundle</button>
+          <button id="download-audit-btn" type="button" disabled title="Download audit_receipt.json (no real values, secrets, or filenames)">Download Audit Receipt</button>
+        </div>
+      </div>
+
+      <div id="help-preview" class="help-box hidden">
+        <strong>How Sanitize &amp; Review works:</strong> Read the leak check banner and the totals under it,
+        and explore the configuration viewer using <em>Sanitized Only</em> (default), <em>Side-by-Side</em>, or <em>Changes Only</em>.
+        If any line is flagged by the leak check, copy and export stay blocked. Use <em>Show line</em> to find each flagged line in the viewer, then tick <em>Override</em> for that line, or fix the input and sanitize again. Line numbers always match your original file.
+      </div>
+
+      <div id="leak-banner" class="banner">No sanitization run yet. Complete Step 1 above to inspect output.</div>
+      <p id="result-summary" class="result-summary muted hidden"></p>
+      <div id="findings-box"></div>
+      <ul id="warnings-box" class="warning-list"></ul>
+
+      <!-- Upgraded Configuration Viewer -->
+      <div class="viewer-shell">
+        <div class="viewer-toolbar">
+          <div class="viewer-modes" role="tablist" aria-label="Configuration view mode">
+            <button id="view-sanitized-btn" class="seg-btn active" type="button" role="tab" aria-selected="true">Sanitized Only</button>
+            <button id="view-side-btn" class="seg-btn" type="button" role="tab" aria-selected="false">Side-by-Side</button>
+            <button id="view-changes-btn" class="seg-btn" type="button" role="tab" aria-selected="false">Changes Only</button>
+          </div>
+          <div class="viewer-tools">
+            <input id="viewer-search" class="viewer-search" type="text" placeholder="Search viewer..." aria-label="Search configuration viewer" />
+            <span id="viewer-match-count" class="badge" aria-live="polite">0 matches</span>
+            <button id="viewer-prev-btn" class="small" type="button" disabled title="Previous match (Shift+Enter)" aria-label="Previous match">▲</button>
+            <button id="viewer-next-btn" class="small" type="button" disabled title="Next match (Enter)" aria-label="Next match">▼</button>
+          </div>
+        </div>
+        <div id="viewer-legend" class="viewer-legend">
+          <span class="legend-item"><span class="hl-token">MASKED_ID</span> Masked identifier</span>
+          <span class="legend-item"><span class="hl-secret">&lt;SECRET_REMOVED&gt;</span> Removed secret</span>
+          <span class="legend-item"><span class="hl-desc">&lt;DESC_001&gt;</span> Masked description</span>
+        </div>
+        <div id="viewer-content" class="viewer-body">
+          <div id="viewer-orig-pane" class="viewer-pane hidden">
+            <div class="pane-head">Original (hidden by Hide Originals)</div>
+            <div id="viewer-orig-lines" class="code-lines"></div>
+          </div>
+          <div id="viewer-san-pane" class="viewer-pane">
+            <div class="pane-head">Sanitized Output</div>
+            <div id="viewer-san-lines" class="code-lines"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Collapsible Change Summary (on screen only — never copied or written to receipt) -->
+      <div id="change-summary-section" style="margin-top: 16px;">
+        <div class="subhead-row">
+          <h3>Change Summary <span class="muted">(on screen only — never copied or written to receipt)</span></h3>
+          <button class="help-btn" type="button" data-help-target="help-summary" aria-expanded="false" aria-controls="help-summary" title="Show help for Change Summary">?</button>
+        </div>
+        <div id="help-summary" class="help-box hidden">
+          Grouped by category. <em>Needs Review</em> lists lines that look like they still hold a secret; their text is not repeated here. Expand any category to inspect line-by-line changes. Secrets always show
+          <code>[SECRET REDACTED]</code> and are never restorable. Toggle <em>Restorable Only</em> to hide removed secrets.
+        </div>
+
+        <div class="summary-filters">
+          <input id="summary-filter" type="text" placeholder="Search Change Summary by file, line, type, original, or new value..." />
+          <label class="inline filter-check">
+            <input id="restorable-only-toggle" type="checkbox" />
+            Restorable Only
+          </label>
+        </div>
+
+        <div id="change-categories" class="categories-wrap"></div>
+
+        <details id="unchanged-panel" class="cat-panel hidden" style="margin-top: 12px;">
+          <summary class="cat-summary">
+            <span>Deliberately Left Unchanged</span>
+            <span id="unchanged-count" class="badge">0</span>
+          </summary>
+          <div class="table-wrap" style="border-top: 1px solid var(--border); border-radius: 0 0 7px 7px;">
+            <table>
+              <thead>
+                <tr>
+                  <th>File</th>
+                  <th>Line</th>
+                  <th>Type</th>
+                  <th>Value</th>
+                </tr>
+              </thead>
+              <tbody id="unchanged-body"></tbody>
+            </table>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <!-- STEP 3: Restore AI Response -->
+    <section id="step-3" class="card">
+      <div class="card-header">
+        <div class="title-group">
+          <span class="section-num">3</span>
+          <h2>3. Restore AI Response</h2>
+          <button class="help-btn" type="button" data-help-target="help-rehydrate" aria-expanded="false" aria-controls="help-rehydrate" title="Show help for Restore AI Response">?</button>
+        </div>
+        <div class="controls">
+          <span id="restored-count-badge" class="badge ok">Restored Identifiers: 0</span>
+          <button id="rehydrate-btn" class="primary" type="button" disabled>Restore Response</button>
+          <button id="copy-rehydrated-btn" type="button" disabled title="Copy the restored response to clipboard">Copy Restored</button>
+        </div>
+      </div>
+
+      <div id="help-rehydrate" class="help-box hidden">
+        <strong>How Restore AI Response works:</strong> Paste the AI's reply in <em>AI Response Input</em> and click
+        <em>Restore Response</em> to map tokens and sanitized addresses back to your real values using the in-memory session map.
+        Restored identifiers are highlighted in green. Secrets are <strong>never</strong> restored.
+        Unknown IPv4/IPv6 hosts inside a known mapped prefix show an explicit one-click <em>Apply</em> suggestion.
+      </div>
+
+      <div id="rehydrate-disclaimer" class="banner warn hidden"></div>
+      <div id="suggestions-box"></div>
+      <ul id="rehydrate-warnings" class="warning-list"></ul>
+
+      <div class="restore-grid">
+        <div class="restore-panel">
+          <div class="pane-head">AI Response Input</div>
+          <textarea
+            id="ai-input"
+            class="restore-textarea"
+            placeholder="Paste the AI's response here to restore mapped identifiers from the in-memory session map. Secrets are never restored."
+          ></textarea>
+        </div>
+        <div class="restore-panel">
+          <div class="pane-head">
+            <span>Restored Response</span>
+            <span class="muted" style="font-weight: 400;">Restored identifiers highlighted · verify before applying</span>
+          </div>
+          <div id="rehydrated-output" class="restore-output code-box"></div>
+          <div id="restored-hidden-note" class="restore-output muted hidden">Hidden by Hide Originals. Click Show Originals to see the restored response.</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <span>Network Data Sanitizer <strong id="footer-version">v0.3.0</strong> · Created by <strong id="footer-author">Deepak Kumar</strong> · <span class="muted">linkedin.com/in/engdeepak</span></span>
+    <span class="muted">Offline-first · Zero telemetry · Human verification required</span>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

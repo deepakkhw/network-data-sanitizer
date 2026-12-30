@@ -1,0 +1,45 @@
+name: Bug report
+description: Something does not work as expected
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This page is public. Use invented values only, and never paste a real config.**
+        If a secret or name got through the tool, do not use this form. Follow SECURITY.md instead.
+  - type: dropdown
+    id: vendor
+    attributes:
+      label: Vendor
+      options:
+        - Cisco IOS / IOS-XE
+        - FortiGate
+        - Extreme EXOS
+        - Other or not relevant
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Tool version
+      placeholder: v0.3.0
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Example with invented values
+      render: text
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: checkboxes
+    id: invented
+    attributes:
+      label: Confirm
+      options:
+        - label: Every name, address and password in this report is invented.
+          required: true

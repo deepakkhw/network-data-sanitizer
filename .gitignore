@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+build/
+dist/
+*.spec
+
+# Tool output and device files: never commit these
+sanitized_out/
+audit*.json
+*.cfg
+*.conf
+*.log
+*.pcap
+*.pcapng
+
+# Private planning notes
+CLAUDE.md
+project_requirements.md
+*.docx
+
+# Editors and Windows
+.vscode/
+.idea/
+.claude/
+Thumbs.db
+desktop.ini
