@@ -46,7 +46,7 @@ In For AI mode, the fake addresses are different in every session. Subnet relati
 - Restores real values in the AI's answer, and warns about names and addresses the AI made up (For AI)
 - Audit receipt with the mode, counts and file hashes, but no real values
 - Web page and command line
-- Listens on `127.0.0.1` only, and needs an access key that is new at each start
+- Listens on `127.0.0.1` only, and refuses requests from other websites
 
 ## Supported vendors
 
@@ -95,7 +95,7 @@ Every time:
 python app.py
 ```
 
-The window shows a link that starts with `http://127.0.0.1:8000/#key=`. Open that full link in your browser. The key is new each time you start the app, so an old link or bookmark does not work. Press **Ctrl+C** in the PowerShell window to stop.
+Open `http://127.0.0.1:8000/` in your browser. Press **Ctrl+C** in the PowerShell window to stop.
 
 Choose **For AI** or **For TAC** under **Mode** in Step 1. On the command line, For AI is the default; add `--mode tac` for TAC:
 
@@ -105,6 +105,7 @@ python cli.py sanitize router1.cfg --out-dir sanitized_out --mode tac
 
 ## Known limits
 
+- While the app runs, anyone else signed in to the same computer can open it. On a shared computer, turn on the [access key](USER_GUIDE.md#shared-computers).
 - In For TAC mode, everything except secrets and your sensitive words stays visible.
 - In For AI mode, the last number of every IPv4 address, subnet masks, VLAN IDs and interface names stay visible.
 - The network design itself stays visible, and could identify a customer.

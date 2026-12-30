@@ -3,7 +3,8 @@
 ## What to report here
 
 - A password, key, address or name that got through without being flagged, on a supported vendor
-- A way for another website, computer or user of the same computer to reach the local app without its access key
+- A way for another website or computer to reach the local app
+- A way past the access key, when it is turned on
 - Real values written to disk, logs or the audit receipt
 
 Only the latest version gets fixes.

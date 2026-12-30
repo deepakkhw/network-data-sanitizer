@@ -24,7 +24,11 @@ Every time:
 python app.py
 ```
 
-The window shows a link that starts with `http://127.0.0.1:8000/#key=` and stays open; that is normal. Copy the full link into your browser. It holds an access key that is new at each start, so that other people signed in to the same computer cannot use your session. Do not share the link or save it as a bookmark. To stop the app, press **Ctrl+C** in the PowerShell window.
+The window stays open; that is normal. Open `http://127.0.0.1:8000/` in your browser. To stop the app, press **Ctrl+C** in the PowerShell window.
+
+### Shared computers
+
+Only this PC can reach the app. But while it runs, anyone else signed in to the same PC, such as on a jump server, can open it too, and may see values from your session. On a shared PC, open `app.py` in a text editor, change `REQUIRE_ACCESS_KEY = False` to `True` and start the app again. It then prints a link with a new key at each start, and works only through that link.
 
 ## Use it
 
@@ -138,7 +142,7 @@ python cli.py sanitize router1.cfg switch1.cfg --out-dir sanitized_out --receipt
 | `python` is not recognized | Install Python 3.12 and tick "Add python.exe to PATH" |
 | `No module named ...` | Run the first-time step again |
 | "error while attempting to bind on address" (port 8000) | The app is probably already running in another window. Stop that one with **Ctrl+C**, then start again |
-| "This page has no valid access key" | Open the full link from the PowerShell window. After a restart, use the new link |
+| "This page has no valid access key" (only when the key is turned on) | Open the full link from the PowerShell window. After a restart, use the new link |
 | "Input changed: the result below is out of date" | Click **Sanitize Configuration** again |
 | "Local server error" | Check that the PowerShell window is still running the app |
 | Page says "Preview only" | The input is over 1 MB. All of it is still sanitized. To change it, edit the file and add it again |

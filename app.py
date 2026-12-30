@@ -3,8 +3,8 @@
 Security guarantees:
     - Listens on 127.0.0.1 only.
     - Rejects unexpected Host and Origin headers.
-    - Every request for data needs the access key, which is new at each start.
-      Other people signed in to the same computer can reach the port but do not have the key.
+    - Optional access key, new at each start, for computers that several people use.
+      It is paused: see REQUIRE_ACCESS_KEY.
     - Zero telemetry, zero outbound network calls.
     - Session map and inputs stay strictly in memory; never written to disk or logs.
     - Endpoints: POST /sanitize, POST /rehydrate, GET/POST /audit, POST /wipe.
@@ -66,6 +66,10 @@ def is_allowed_origin(origin_header: Optional[str]) -> bool:
     return _extract_hostname(origin_header) in ALLOWED_HOSTS
 
 
+# Paused. While it is off, anyone signed in to this computer can use the running app.
+# Set it to True to need a link with a new key at each start.
+REQUIRE_ACCESS_KEY = False
+
 # The page itself holds no data, so it loads without the key and can explain what is missing
 ACCESS_KEY_HEADER = "x-access-key"
 _OPEN_PATHS = ("/", "/static/")
@@ -77,7 +81,8 @@ def new_access_key() -> str:
 
 def page_address(access_key: str, port: int = 8000) -> str:
     """The key sits after "#", a part of the address that browsers never send to a server."""
-    return f"http://127.0.0.1:{port}/#key={access_key}"
+    address = f"http://127.0.0.1:{port}/"
+    return f"{address}#key={access_key}" if access_key else address
 
 
 def needs_access_key(path: str) -> bool:
@@ -91,7 +96,7 @@ def is_valid_access_key(given: Optional[str], expected: str) -> bool:
 
 
 class LocalGuard:
-    """ASGI layer in front of every route: Host, Origin, then the access key."""
+    """ASGI layer in front of every route: Host, Origin, then the access key (an empty key turns that check off)."""
 
     def __init__(self, app: Any, access_key: str) -> None:
         self.app = app
@@ -102,7 +107,7 @@ class LocalGuard:
             return "Forbidden: unexpected Host header."
         if not is_allowed_origin(headers.get("origin")):
             return "Forbidden: unexpected Origin header."
-        if needs_access_key(path) and not is_valid_access_key(headers.get(ACCESS_KEY_HEADER), self.access_key):
+        if self.access_key and needs_access_key(path) and not is_valid_access_key(headers.get(ACCESS_KEY_HEADER), self.access_key):
             return "Access key missing or out of date. Open the link shown in the app's window."
         return None
 
@@ -248,7 +253,10 @@ store = LocalSessionStore()
 
 
 def create_app(access_key: Optional[str] = None) -> Any:
-    """Create and configure the FastAPI application. Without a key, one is made in `app.state.access_key`."""
+    """Create and configure the FastAPI application.
+
+    A given key is always checked. Without one, REQUIRE_ACCESS_KEY decides if a new key is made.
+    """
     from fastapi import Body, FastAPI, HTTPException
     from fastapi.responses import FileResponse
     from fastapi.staticfiles import StaticFiles
@@ -259,7 +267,7 @@ def create_app(access_key: Optional[str] = None) -> Any:
         redoc_url=None,
         openapi_url=None,
     )
-    app.state.access_key = access_key or new_access_key()
+    app.state.access_key = access_key or (new_access_key() if REQUIRE_ACCESS_KEY else "")
     app.add_middleware(LocalGuard, access_key=app.state.access_key)
 
     if _STATIC_DIR.is_dir():
@@ -323,7 +331,9 @@ def run_server(port: int = 8000) -> None:
     app = create_app()
     print("Open this link in your browser. It works until you stop the app:")
     print(f"\n    {page_address(app.state.access_key, port)}\n", flush=True)
-    print("Do not share the link. Press Ctrl+C here to stop.", flush=True)
+    if app.state.access_key:
+        print("Do not share the link.")
+    print("Press Ctrl+C here to stop.", flush=True)
     uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
 
 
