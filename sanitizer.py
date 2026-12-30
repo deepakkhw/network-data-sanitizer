@@ -25,7 +25,7 @@ from functools import lru_cache
 from itertools import accumulate
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
-TOOL_VERSION = "0.4.0"
+TOOL_VERSION = "0.5.0"
 
 AI_BUNDLE_NOTE = (
     "NOTE FOR AI: This configuration bundle has been deterministically sanitized "

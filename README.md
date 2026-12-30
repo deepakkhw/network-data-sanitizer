@@ -1,6 +1,6 @@
 # Network Data Sanitizer
 
-**Beta (v0.4.0).** Clean your network configs, show outputs and logs before you share them with an AI or with vendor support.
+**Beta (v0.5.0).** Clean your network configs, show outputs and logs before you share them with an AI or with vendor support.
 
 This tool runs on your own PC and has two modes:
 

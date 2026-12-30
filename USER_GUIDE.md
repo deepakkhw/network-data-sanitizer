@@ -1,6 +1,6 @@
 # Network Data Sanitizer: user guide
 
-For version 0.4.0 on Windows.
+For version 0.5.0 on Windows.
 
 This tool replaces the sensitive values in your configs and logs with fake ones, so you can ask an AI about them. It then puts your real values back into the AI's answer. A second mode, [For TAC](#tac-mode), removes only the secrets, for vendor support cases. Everything runs on your own PC.
 
