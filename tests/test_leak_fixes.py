@@ -269,11 +269,32 @@ class TestRandomValues(unittest.TestCase):
                 self.assertEqual(self._kinds(line), set())
 
 
+class TestNxos(_Case):
+    CONFIG = ("!Command: show running-config\n!Time: Wed Dec 30 12:01:01 2026\nversion 10.3(3) Bios:version 05.47\nswitchname PLUM-N9K\n"
+              "vrf context PLUM-PROD\nrouter bgp 65010\n  template peer LEAFS\n    password 0 kettleblue\n"
+              "  neighbor 10.1.1.9\n    inherit peer LEAFS\n    vrf PLUM-PROD\n")
+
+    def test_a_config_passes_and_comes_back(self) -> None:
+        res = sanitize_text(self.CONFIG)
+        out = res.files[0].content
+        self.assertEqual((res.files[0].vendor, res.leak_check.findings, res.warnings), ("cisco_nxos", [], []))
+        for real in ("PLUM", "LEAFS", WORD):
+            self.assertNotIn(real, out)
+        self.assertIn("!Command: show running-config\n!Time:", out)
+        self.assertIn("template peer OBJ_", out)
+        back = rehydrate_text(out, res.session_map).text
+        self.assertEqual(back, self.CONFIG.replace(WORD, "<SECRET_REMOVED_001>"))
+
+    def test_a_snippet_without_signs_is_still_cleaned(self) -> None:
+        text = "hostname PLUM-X\nkey chain KC\n  key 1\n    key-octet-string 0 kettleblue\nip msdp password 10.1.1.9 kettleblue\n"
+        for mode in ("standard", "tac"):
+            self.assertNotIn(WORD, self.out(text, mode))
+
+
 class TestUnsupportedVendors(unittest.TestCase):
     NXOS = ("version 10.3(3)\nhostname PLUM-N9K\nfeature bgp\nsnmp-server user admin network-admin auth md5 "
             "0x1234567890abcdef1234567890abcdef priv 0x1234567890abcdef1234567890abcdee localizedkey\n")
     SAMPLES = {
-        "cisco_nxos": NXOS,
         "cisco_asa": "ASA Version 9.18(3)\nhostname PLUM-ASA\ninterface GigabitEthernet0/0\n nameif outside\n",
         "cisco_iosxr": "hostname PLUM-XR\ninterface Bundle-Ether10\n ipv4 address 10.1.1.1 255.255.255.0\n",
         "junos": "set system host-name PLUM-J1\nset interfaces ge-0/0/0 unit 0\n",
@@ -329,7 +350,7 @@ class TestUnsupportedVendors(unittest.TestCase):
     def test_command_line_needs_the_risk_accepted(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             src, receipt = Path(tmp) / "n9k.cfg", Path(tmp) / "r.json"
-            src.write_text(self.NXOS, encoding="utf-8")
+            src.write_text(self.SAMPLES["junos"] + "snmp-server community kettleblue RO\n", encoding="utf-8")
 
             def run(*args):
                 out, err = io.StringIO(), io.StringIO()
@@ -342,11 +363,11 @@ class TestUnsupportedVendors(unittest.TestCase):
             self.assertIn("file_1:0 (whole file) [unsupported_vendor]", err)
             code, out, _ = run("--override", "file_1:0")
             self.assertEqual(code, 0)
-            self.assertNotIn("0x1234", out)
+            self.assertNotIn("kettleblue", out)
             saved = json.loads(receipt.read_text(encoding="utf-8"))
         self.assertEqual(saved["overrides"], [
             {"file_label": "file_1", "line_number": 0, "finding_type": "unsupported_vendor", "acknowledged": True}])
-        self.assertEqual(saved["inputs"][0]["vendor"], "cisco_nxos")
+        self.assertEqual(saved["inputs"][0]["vendor"], "junos")
 
     def test_accepting_line_1_does_not_accept_the_file(self) -> None:
         res = sanitize_text("widget password kettleblue\n")

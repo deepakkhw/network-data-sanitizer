@@ -1,0 +1,417 @@
+## Cisco NX-OS. See README.md for the marks. Every value is invented.
+username admin password 5 {{$5$PLUMKE$8kQzR1xY5vN3wT7uJ2mLbQ}} role network-admin
+username [[jkettle]] password 0 {{}} role vdc-operator
+username [[jkettle]] password {{}}
+username ops password 5 {{$5$PLUMKE$8kQzR1xY5vN3wT7uJ2mLbQ}}  role [[PLUM-OPS]]
+username ops password 5 ! role network-operator
+username ops role network-admin
+username ops passphrase lifetime 99999 warntime 14 gracetime 3
+username ops sshkey ssh-rsa {{AAAAB3NzaC1yc2EAAAADAQABAAABgQDplumkettle77}}
+no password strength-check
+password strength-check
+userpassphrase min-length 8 max-length 80
+role name [[PLUM-OPS]] ;;   rule 1 permit read-write feature bgp ;;   description [[Plum Bank operators]]
+role name [[PLUM-OPS]] ;;   vrf policy deny ;;     permit vrf [[PLUM-PROD]]
+snmp-server community {{}} group network-operator
+snmp-server community {{}} group [[PLUM-OPS]]
+snmp-server community {{}} ro
+snmp-server community {{}} rw
+snmp-server community {{}} use-ipv4acl [[PLUM-SNMP]]
+snmp-server user mon network-operator auth md5 {{0x1234567890abcdef1234567890abcdef}} priv {{0xabcdef1234567890abcdef1234567890}} localizedkey
+snmp-server user mon network-operator auth sha {{0x1234567890abcdef1234567890abcdef12345678}} priv aes-128 {{0xabcdef1234567890abcdef1234567890}} localizedkey
+snmp-server user mon network-admin auth sha {{}} priv aes-128 {{}}
+snmp-server user mon auth sha-256 {{}} priv aes-128 {{}}
+snmp-server user [[jkettle]] network-operator
+snmp-server host 10.1.1.9 traps version 2c {{}}
+snmp-server host 10.1.1.9 informs version 2c {{}} udp-port 2162
+snmp-server host 10.1.1.9 {{}}
+snmp-server host 10.1.1.9 traps version 3 priv [[jkettle]]
+snmp-server host 10.1.1.9 use-vrf management
+snmp-server host 10.1.1.9 filter-vrf default
+snmp-server host 10.1.1.9 source-interface loopback0
+snmp-server source-interface traps loopback0
+snmp-server enable traps bgp
+snmp-server globalEnforcePriv
+snmp-server contact [[Jane Kettle +44 113 4960000]]
+snmp-server location [[Plum Bank Leeds DC1 row 4]]
+snmp-server aaa-user cache-timeout 3600
+rmon event 1 log trap public description FATAL(1) owner PMON@FATAL
+tacacs-server host 10.1.1.9 key 7 "{{}}"
+tacacs-server host 10.1.1.9 key 0 {{}}
+tacacs-server host 10.1.1.9 key {{}} port 49 timeout 5
+tacacs-server host 10.1.1.9 port 49
+tacacs-server key 7 "{{}}"
+tacacs-server key {{}}
+tacacs-server timeout 10
+tacacs-server directed-request
+radius-server host 10.1.1.9 key 7 "{{}}" authentication accounting
+radius-server host 10.1.1.9 key 0 {{}}
+radius-server host 10.1.1.9 key {{}} auth-port 1812 acct-port 1813
+radius-server host 10.1.1.9 auth-port 1812
+radius-server key 7 "{{}}"
+radius-server key 0 {{}}
+radius-server test idle-time 5 username probe password {{}}
+radius-server host 10.1.1.9 test username probe password {{}} idle-time 5
+radius-server deadtime 5
+ldap-server host 10.1.1.9 rootDN "cn=admin,dc=x" password 7 {{072c087f6d26}} port 389
+ldap-server host 10.1.1.9 rootDN "cn=admin,dc=x" password {{}}
+ldap-server host 10.1.1.9 enable-ssl
+aaa group server tacacs+ [[PLUM-TAC]] ;;     server 10.1.1.9 ;;     use-vrf management ;;     source-interface mgmt0
+aaa group server radius [[PLUM-ISE]] ;;     server 10.1.1.9 ;;     deadtime 5
+aaa authentication login default group [[PLUM-TAC]]
+aaa authentication login default group [[PLUM-TAC]] local
+aaa authentication login console local
+aaa authentication login error-enable
+aaa accounting default group [[PLUM-TAC]]
+aaa authorization commands default group [[PLUM-TAC]] local
+aaa authorization config-commands default local
+key config-key ascii {{}}
+key config-key ascii
+feature password encryption aes
+@before key chain [[PLUM-KC]] ;;   key 1
+    key-string 7 {{072c087f6d26}}
+    key-string 0 {{}}
+    key-string {{}}
+    cryptographic-algorithm HMAC-SHA-256
+    accept-lifetime 00:00:00 Jan 01 2026 infinite
+    send-lifetime local 00:00:00 Jan 01 2026 infinite
+@before key chain [[PLUM-KC]] tcp ;;   key 1
+    key-octet-string 0 {{}} cryptographic-algorithm AES_128_CMAC
+    key-octet-string 7 {{072c087f6d26}} cryptographic-algorithm AES_128_CMAC
+    key-octet-string {{}}
+@before key chain [[PLUM-MKA]] macsec ;;   key 01
+    key-octet-string 7 {{072c087f6d26}} cryptographic-algorithm AES_256_CMAC
+    key-octet-string 6 {{JDYkPlumKettle77abcd}} cryptographic-algorithm AES_256_CMAC
+@before key chain [[PLUM-TE]] tunnel-encryption ;;   key 1
+    key-octet-string {{}} cryptographic-algorithm AES_256_CMAC
+@before
+macsec policy [[PLUM-MACSEC]] ;;   cipher-suite GCM-AES-XPN-256 ;;   key-server-priority 1
+@before router bgp 65010
+  router-id 10.1.0.3
+  log-neighbor-changes
+  bestpath as-path multipath-relax
+  graceful-restart restart-time 120
+  address-family ipv4 unicast ;;     network 10.1.0.0/16 ;;     maximum-paths 4
+  address-family ipv4 unicast ;;     redistribute direct route-map [[PLUM-RM]]
+  address-family l2vpn evpn ;;     retain route-target all
+  template peer [[LEAFS]] ;;     remote-as 3356 ;;     update-source loopback0
+  template peer LEAFS ;;     password 0 {{}}
+  template peer LEAFS ;;     password 3 {{a1b2c3d4e5f60718}}
+  template peer-policy [[PLUM-PP]] ;;     send-community
+  template peer-session [[PLUM-PS]] ;;     timers 3 9
+  neighbor 10.1.1.9 ;;     remote-as 3356 ;;     password 3 {{a1b2c3d4e5f60718}}
+  neighbor 10.1.1.9 ;;     password 0 {{}}
+  neighbor 10.1.1.9 ;;     password {{}}
+  neighbor 10.1.1.9 remote-as 3356 ;;     password 7 {{072c087f6d26}}
+  neighbor 10.1.1.9 ;;     inherit peer [[LEAFS]]
+  neighbor 10.1.1.9 ;;     description [[Plum Bank Leeds edge]]
+  neighbor 10.1.1.9 ;;     address-family ipv4 unicast ;;       inherit peer-policy [[PLUM-PP]] 10
+  neighbor 10.1.1.9 ;;     address-family ipv4 unicast ;;       route-map [[PLUM-RM]] in ;;       prefix-list [[PLUM-PL]] out
+  neighbor 10.1.1.9 ;;     ao [[PLUM-KC]] include-tcp-options
+  neighbor 10.1.1.9 ;;     address-family l2vpn evpn ;;       send-community ;;       send-community extended
+  neighbor 10.1.1.9 ;;     bfd ;;     ebgp-multihop 5
+  neighbor 2001:db8::9 ;;     address-family ipv6 unicast
+  vrf [[PLUM-PROD]] ;;     address-family ipv4 unicast ;;       advertise l2vpn evpn
+@before router ospf 1
+  router-id 10.1.0.3
+  log-adjacency-changes detail
+  passive-interface default
+  auto-cost reference-bandwidth 100 Gbps
+  area 0.0.0.0 authentication message-digest
+  area 0.0.0.1 stub no-summary
+  area 0 virtual-link 10.1.1.9 ;;     message-digest-key 1 md5 0 {{}}
+  area 0 virtual-link 10.1.1.9 ;;     authentication-key 0 {{}}
+  redistribute static route-map [[PLUM-RM]]
+  vrf [[PLUM-PROD]] ;;     router-id 10.1.0.4
+@before
+router ospf [[PLUM-UNDERLAY]] ;;   router-id 10.1.0.3
+router eigrp [[PLUM-EIGRP]] ;;   autonomous-system 100
+router isis [[PLUM-ISIS]] ;;   net 49.0001.0100.0100.0003.00 ;;   is-type level-2
+router isis X ;;   authentication key-chain [[PLUM-KC]] level-2 ;;   authentication-type md5 level-2
+@before interface Ethernet1/1
+  description [[Plum Bank Leeds rack 12]]
+  switchport
+  switchport mode trunk
+  switchport trunk allowed vlan 10,20,30-40
+  switchport trunk native vlan 999
+  switchport access vlan 10
+  no switchport ;;   ip address 10.1.1.1/31
+  channel-group 10 mode active
+  mtu 9216
+  spanning-tree port type edge trunk
+  vrf member [[PLUM-PROD]]
+  ip ospf message-digest-key 1 md5 3 {{a1b2c3d4e5f60718}}
+  ip ospf message-digest-key 1 md5 0 {{}}
+  ip ospf message-digest-key 1 md5 {{}}
+  ip ospf authentication-key 0 {{}}
+  ip ospf authentication-key 3 {{a1b2c3d4e5f60718}}
+  ip ospf authentication key-chain [[PLUM-KC]]
+  ip ospf authentication message-digest
+  ip router ospf [[PLUM-UNDERLAY]] area 0.0.0.0
+  ip router ospf 1 area 0.0.0.0
+  ip ospf network point-to-point
+  ip authentication mode eigrp 100 md5
+  ip authentication key-chain eigrp 100 [[PLUM-KC]]
+  isis authentication key-chain [[PLUM-KC]] level-2
+  ip access-group [[PLUM-IN]] in
+  ip port access-group [[PLUM-IN]] in
+  ipv6 traffic-filter [[PLUM-V6]] in
+  mac port access-group [[PLUM-MAC]]
+  service-policy type qos input [[PLUM-QOS]]
+  service-policy input [[PLUM-QOS]]
+  ip policy route-map [[PLUM-RM]]
+  ip pim sparse-mode
+  ip dhcp relay address 10.1.1.9
+  ip dhcp relay address 10.1.1.9 use-vrf [[PLUM-PROD]]
+  inherit port-profile [[PLUM-PORTS]]
+  macsec keychain [[PLUM-MKA]] policy [[PLUM-MACSEC]]
+  ip flow monitor [[PLUM-MON]] input sampler [[PLUM-SAMP]]
+  storm-control broadcast level 1.00
+  lacp rate fast
+  bfd interval 300 min_rx 300 multiplier 3
+  no shutdown
+@before interface Vlan10
+  ip address 10.1.10.2/24
+  no ip redirects
+  fabric forwarding mode anycast-gateway
+  ip address 10.1.10.2/24 tag 12345
+  hsrp version 2
+  hsrp 10 ;;     authentication md5 key-string {{}}
+  hsrp 10 ;;     authentication md5 key-string 7 {{072c087f6d26}} timeout 30
+  hsrp 10 ;;     authentication md5 key-chain [[PLUM-KC]]
+  hsrp 10 ;;     authentication text {{}}
+  hsrp 10 ;;     preempt delay minimum 180 ;;     priority 110 ;;     ip 10.1.10.1
+  hsrp 10 ;;     name [[PLUM-HSRP]]
+  vrrp 10 ;;     authentication text {{}}
+  vrrp 10 ;;     address 10.1.10.1 ;;     no shutdown
+  vrrpv3 10 address-family ipv4 ;;     address 10.1.10.1 primary
+  glbp 10 ;;     authentication md5 key-string {{}}
+  glbp 10 ;;     authentication text {{}}
+@before
+interface port-channel10 ;;   vpc 10
+interface port-channel1 ;;   vpc peer-link ;;   spanning-tree port type network
+interface mgmt0 ;;   vrf member management ;;   ip address 10.1.1.1/24
+interface loopback1 ;;   ip address 10.1.0.5/32 ;;   ip address 10.1.0.9/32 secondary
+interface nve1 ;;   host-reachability protocol bgp ;;   source-interface loopback1 ;;   member vni 10010 ;;     mcast-group 239.1.1.1 ;;     suppress-arp
+interface nve1 ;;   member vni 50001 associate-vrf
+interface breakout module 1 port 49 map 25g-4x
+interface Tunnel1 ;;   ip address 10.9.9.1/30 ;;   tunnel source loopback0 ;;   tunnel destination 10.1.1.9
+port-profile type ethernet [[PLUM-PORTS]] ;;   switchport mode trunk ;;   state enabled
+port-profile [[PLUM-PORTS]] ;;   switchport access vlan 10
+ntp authentication-key 1 md5 {{}} 7
+ntp authentication-key 1 md5 {{}} 0
+ntp authentication-key 1 md5 {{}}
+ntp trusted-key 1
+ntp authenticate
+ntp server 10.1.1.9 use-vrf management key 1
+ntp server 10.1.1.9 prefer use-vrf management
+ntp source-interface mgmt0
+clock timezone GST 4 0
+mpls ldp configuration ;;   neighbor 10.1.1.9 password {{}}
+mpls ldp configuration ;;   router-id Lo0 force
+ip msdp password 10.1.1.9 {{}}
+ip msdp password 10.1.1.9 3 {{a1b2c3d4e5f60718}}
+ip msdp peer 10.1.1.9 connect-source loopback0
+ip pim rp-address 10.1.1.9 group-list 224.0.0.0/4
+ip pim ssm range 232.0.0.0/8
+ip pim auth-config ah-md5 {{}}
+vtp password {{}}
+vtp domain [[PLUMVTP]]
+vtp mode transparent
+fcsp dhchap password 0 {{}}
+fcsp dhchap password {{}}
+fcsp dhchap devicename 20:00:00:11:22:33:44:55 password 7 {{072c087f6d26}}
+fcsp enable
+crypto ca trustpoint [[PLUM-TP]] ;;   rsakeypair [[PLUM-KEY]] 2048
+crypto ca import TP pkcs12 bootflash:tp.p12 {{}}
+crypto ca export TP pkcs12 bootflash:tp.p12 {{}}
+crypto key generate rsa label [[PLUM-KEY]] modulus 2048
+crypto ca authenticate [[PLUM-TP]]
+nxapi certificate httpskey keyfile bootflash:x.key password {{}}
+nxapi https port 443
+nxapi use-vrf management
+no nxapi http
+grpc certificate [[PLUM-TP]]
+grpc port 50051
+copy running-config startup-config
+copy running-config scp://[[jkettle]]:{{}}@10.1.1.9/n9k.cfg vrf management
+copy running-config sftp://joe:{{}}@10.1.1.9/n9k.cfg vrf management
+copy ftp://joe:{{}}@10.1.1.9/nxos.bin bootflash: vrf management
+copy tftp://10.1.1.9/x.cfg bootflash: vrf management
+event manager applet [[PLUM-EEM]] ;;   event cli match "conf t" ;;   action 1 syslog priority notifications msg changed
+event manager applet E ;;   action 1.0 cli command "username ops password {{}}"
+event manager applet E ;;   action 1.0 cli show version ;;   action 2.0 cli copy running-config startup-config
+event manager environment smtp_password {{}}
+event manager environment linkpct 80
+scheduler job name [[PLUM-BACKUP]] ;; copy running-config tftp://10.1.1.9/x vrf management
+scheduler job name J ;; copy running-config ftp://joe:{{}}@10.1.1.9/x vrf management
+callhome ;;   email-contact [[noc@plumbank.example]] ;;   streetaddress [[1 Kettle Street Leeds]] ;;   transport email smtp-server 10.1.1.9
+telemetry ;;   destination-group 1 ;;     ip address 10.1.1.9 port 50051 protocol gRPC encoding GPB
+telemetry ;;   sensor-group 1 ;;     path sys/bgp depth unbounded
+hostname [[PLUM-N9K-01]]
+switchname [[PLUM-N9K-01]]
+vdc [[PLUM-CORE]] id 1 ;;   limit-resource vlan minimum 16 maximum 4094 ;;   limit-resource vrf minimum 2 maximum 4096
+switchto vdc [[PLUM-CORE]]
+vlan 1,10,20,30-40
+vlan 10 ;;   name [[PLUM_SERVERS]] ;;   vn-segment 10010
+vlan 20 ;;   name [[Leeds-Users]]
+vrf context [[PLUM-PROD]] ;;   vni 50001 ;;   rd auto ;;   address-family ipv4 unicast ;;     route-target both auto evpn
+vrf context [[PLUM-PROD]] ;;   ip route 0.0.0.0/0 10.1.1.9
+vrf context management ;;   ip route 0.0.0.0/0 10.1.1.9
+ip route 10.2.0.0/16 10.1.1.9 name [[PLUM-DR]]
+ip route 10.2.0.0/16 Ethernet1/1 10.1.1.9 200
+ip domain-name [[plumbank.example]]
+ip domain-lookup
+ip name-server 10.1.1.9 use-vrf management
+ip host [[plum-ise1]] 10.1.1.9
+ip access-list [[PLUM-IN]] ;;   10 permit ip any any ;;   20 deny tcp 10.1.0.0/16 any eq 22 log
+ip access-list [[PLUM-IN]] ;;   10 remark [[Plum Leeds web]] ;;   20 permit tcp addrgroup [[PLUM-HOSTS]] any eq 443
+ip access-list [[PLUM-IN]] ;;   statistics per-entry
+ipv6 access-list [[PLUM-V6]] ;;   10 permit ipv6 any any
+mac access-list [[PLUM-MAC]] ;;   10 permit any any
+object-group ip address [[PLUM-HOSTS]] ;;   10 host 10.1.1.9
+object-group ip port [[PLUM-PORTS]] ;;   10 eq 443
+ip prefix-list [[PLUM-PL]] seq 5 permit 10.1.0.0/16 le 24
+ip prefix-list [[PLUM-PL]] description [[Plum routes]]
+ip community-list standard [[PLUM-COMM]] seq 10 permit 65010:100
+ip as-path access-list [[PLUM-AS]] seq 10 permit "^$"
+route-map [[PLUM-RM]] permit 10 ;;   match ip address prefix-list [[PLUM-PL]] ;;   set local-preference 200
+route-map [[PLUM-RM]] permit 20 ;;   match as-path [[PLUM-AS]] ;;   match community [[PLUM-COMM]]
+route-map [[PLUM-RM]] permit 30 ;;   match interface Ethernet1/1 ;;   set metric 100
+route-map [[PLUM-RM]] pbr-statistics
+class-map type qos match-any [[PLUM-VOICE]] ;;   match dscp 46
+class-map type qos match-all [[PLUM-VOICE]] ;;   match access-group name [[PLUM-IN]]
+policy-map type qos [[PLUM-QOS]] ;;   class [[PLUM-VOICE]] ;;     set qos-group 5
+policy-map type queuing [[PLUM-QUE]] ;;   class type queuing c-out-8q-q3 ;;     priority level 1
+policy-map type network-qos [[PLUM-NQ]] ;;   class type network-qos c-8q-nq3 ;;     mtu 9216
+system qos ;;   service-policy type network-qos [[PLUM-NQ]]
+control-plane ;;   service-policy input copp-system-p-policy-strict
+copp profile strict
+copp copy profile strict prefix [[PLUM]]
+flow exporter [[PLUM-EXP]] ;;   destination 10.1.1.9 use-vrf management ;;   transport udp 2055 ;;   version 9
+flow record [[PLUM-REC]] ;;   match ipv4 source address ;;   collect counter bytes
+flow monitor [[PLUM-MON]] ;;   record [[PLUM-REC]] ;;   exporter [[PLUM-EXP]]
+sampler [[PLUM-SAMP]] ;;   mode 1 out-of 1000
+sflow collector-ip 10.1.1.9 vrf management
+monitor session 1 ;;   source interface Ethernet1/1 both ;;   destination interface Ethernet1/2 ;;   no shut
+vsan database ;;   vsan 10 name "[[PLUM-SAN-A]]"
+device-alias database ;;   device-alias name [[plum-esx01]] pwwn 20:00:00:25:b5:00:00:01
+fcalias name [[plum-array]] vsan 10 ;;   member pwwn 50:00:00:11:22:33:44:55
+zone name [[plum-esx01-z]] vsan 10 ;;   member device-alias [[plum-esx01]]
+zoneset name [[PLUM-ZS]] vsan 10 ;;   member [[plum-esx01-z]]
+zoneset activate name [[PLUM-ZS]] vsan 10
+feature-set fabricpath
+feature nxapi ;; feature bash-shell ;; feature scp-server ;; feature ospf ;; feature pim
+feature interface-vlan ;; feature vn-segment-vlan-based ;; feature lacp ;; feature dhcp ;; feature vpc ;; feature hsrp
+nv overlay evpn
+fabric forwarding anycast-gateway-mac 0000.2222.3333
+evpn ;;   vni 10010 l2 ;;     rd auto ;;     route-target import auto ;;     route-target export auto
+vpc domain 10 ;;   peer-switch ;;   role priority 100 ;;   peer-gateway ;;   auto-recovery
+vpc domain 10 ;;   peer-keepalive destination 10.1.1.9 source 10.1.1.1 vrf management
+vpc domain 10 ;;   system-mac 00:23:04:ee:be:0a ;;   delay restore 150
+boot nxos bootflash:/nxos64-cs.10.3.3.F.bin
+boot nxos bootflash:/nxos.9.3.10.bin sup-1
+hardware access-list tcam region ing-racl 1536
+hardware profile portmode 48x25G+6x100G
+line console ;;   exec-timeout 15
+line vty ;;   session-limit 16 ;;   exec-timeout 15 ;;   access-class [[PLUM-MGMT]] in
+logging server 10.1.1.9 5 use-vrf management facility local7
+logging logfile messages 6 size 16384
+logging source-interface loopback0
+logging timestamp milliseconds
+spanning-tree mode mst ;; spanning-tree mst configuration ;;   name [[PLUM-MST]] ;;   revision 1
+spanning-tree vlan 1-3967 priority 4096
+spanning-tree port type edge bpduguard default
+system default switchport
+system jumbomtu 9216
+no ip source-route
+cfs eth distribute
+errdisable recovery cause bpduguard
+track 1 interface Ethernet1/1 line-protocol
+ip sla 1 ;;   icmp-echo 10.1.1.9 source-interface loopback0 ;; ip sla schedule 1 start-time now life forever
+banner motd ^ ;; [[Property of Plum Bank]] ;; ^
+banner motd #[[Property of Plum Bank]]#
+ssh key rsa 2048
+ssh login-attempts 3
+no feature telnet
+cdp enable
+lldp tlv-select system-name
+2026 Dec 30 12:01:01 [[PLUM-N9K-01]] %VSHD-5-VSHD_SYSLOG_CONFIG_I: Configured from vty by [[jkettle]] on 10.1.1.9@pts/0
+2026 Dec 30 12:01:01.123 [[PLUM-N9K-01]] %ETHPORT-5-IF_UP: Interface Ethernet1/1 is up in mode trunk
+2026 Dec 30 12:01:01 [[PLUM-N9K-01]] %BGP-5-ADJCHANGE:  bgp-65010 [12345] (default) neighbor 10.1.1.9 Up
+2026 Dec 30 12:01:01 [[PLUM-N9K-01]] %AUTHPRIV-3-SYSTEM_MSG: pam_aaa:Authentication failed for user [[jkettle]] from 10.1.1.9 - sshd[1234]
+2026 Dec 30 12:01:01 [[PLUM-N9K-01]] %DAEMON-3-SYSTEM_MSG: error: PAM: Authentication failure for [[jkettle]] from 10.1.1.9 - sshd[1234]
+2026 Dec 30 12:01:01 [[PLUM-N9K-01]] %VPC-2-VPC_PEER_KEEP_ALIVE_RECV_FAIL: In domain 10, VPC peer keep-alive receive has failed
+<189>: 2026 Dec 30 12:01:01 GST: %ETHPORT-5-IF_DOWN_LINK_FAILURE: Interface Ethernet1/1 is down (Link failure)
+[[PLUM-N9K-01]]# show running-config
+[[PLUM-N9K-01]](config)# snmp-server community {{}} ro
+[[PLUM-N9K-01]](config-if)# show vpc brief
+  Device name: [[PLUM-N9K-01]]
+  Processor Board ID [[FDO12345ABC]]
+  cisco Nexus9000 C93180YC-FX Chassis ;;   Intel(R) Xeon(R) CPU D-1526 @ 1.80GHz with 24571136 kB of memory.
+  NXOS: version 10.3(3) [Feature Release] ;;   NXOS image file is: bootflash:///nxos64-cs.10.3.3.F.bin
+Mod  Module-Type                          Model                 Status ;; 1    48x10/25G/32G + 6x40/100G Ethernet   N9K-C93180YC-FX       active *
+Device ID:[[PLUM-N9K-02]]([[FDO1234ABCD]]) ;; System Name: [[PLUM-N9K-02]]
+[[PLUM-N9K-02]]([[FDO1234ABCD]])   Eth1/1         155    R S I s   N9K-C93180YC- Eth1/1
+NAME: "Chassis",  DESCR: "Nexus9000 C93180YC-FX Chassis" ;; PID: N9K-C93180YC-FX     ,  VID: V01 ,  SN: [[FDO1234ABCD]]
+Port-channel      : 10 ;; Peer status                       : peer adjacency formed ok ;; vPC keep-alive status             : peer is alive
+Neighbor        V    AS    MsgRcvd    MsgSent   TblVer  InQ OutQ Up/Down  State/PfxRcd ;; 10.1.1.9        4 65020       1234       1240       77    0    0     1w2d 12
+10.1.1.0/24, ubest/mbest: 1/0, attached ;;     *via 10.1.1.1, Vlan10, [0/0], 1w2d, direct
+Legend: ;;         * - primary entry, G - Gateway MAC, (R) - Routed MAC, O - Overlay MAC ;; *   10     0011.2233.4455   dynamic  0         F      F    Eth1/1
+!Time: Wed Dec 30 12:01:01 2026
+!Running configuration last done at: Wed Dec 30 11:00:00 2026
+## Written before the rules had seen them
+username svcbackup password 5 {{$5$KJHGFD$abcDEF123ghiJKL456mnoPQR789}} role network-admin
+username [[ptate]] password 5 {{$5$KJHGFD$abcDEF123ghiJKL456mnoPQR789}} expire 2027-01-01 role vdc-admin
+username svc role [[NOC-RO]]
+enable secret 5 {{$1$plum$8kQzR1xY5vN3wT7uJ2mLb.}}
+enable password {{}}
+snmp-server user [[ptate]] [[NOC-RO]] auth sha {{0xabcdefabcdefabcd1234567890}} priv {{0xabcdefabcdefabcd1234567890}} localizedkey engineID 128:0:0:9:3:0:1:2
+snmp-server user bob auth sha-512 {{}} priv aes-256 {{}}
+snmp-server host 10.1.1.9 traps version 1 {{}} udp-port 1162
+snmp-server community {{}} RW use-ipv4acl [[NMS-ONLY]] use-ipv6acl [[NMS6-ONLY]]
+snmp-server mib community-map {{}} context [[TENANT-A]]
+snmp-server context [[TENANT-A]] vrf [[TENANT-A]]
+interface Ethernet1/5 ;;   ip rip authentication key-chain [[RIPKEYS]]
+interface Ethernet1/5 ;;   ip pim hello-authentication ah-md5 {{}}
+interface Ethernet1/5 ;;   ip pim hello-authentication ah-md5 3 {{a1b2c3d4e5f60718}}
+interface Ethernet1/5 ;;   ip pim neighbor-policy prefix-list [[PIM-NBR]]
+interface Ethernet1/5 ;;   ipv6 ospfv3 authentication ipsec spi 256 md5 {{0123456789abcdef0123456789abcdef}}
+interface Ethernet1/5 ;;   ospfv3 encryption ipsec spi 256 esp aes 128 {{0123456789abcdef0123456789abcdef}}
+interface Ethernet1/5 ;;   cts manual ;;     sap pmk {{0123456789abcdef0123456789abcdef}}
+interface Ethernet1/5 ;;   ip verify unicast source reachable-via rx ;;   delay 10 ;;   carrier-delay msec 0
+interface Ethernet1/5 ;;   switchport trunk allowed vlan add 50 ;;   spanning-tree guard root ;;   no cdp enable
+router bgp 65010 ;;   neighbor 10.1.1.9 ;;     password encrypted {{a1b2c3d4e5f60718a1b2}}
+router bgp 65010 ;;   neighbor 10.1.1.0/24 remote-as route-map [[PEER-AS]]
+router bgp 65010 ;;   address-family ipv4 unicast ;;     aggregate-address 10.1.0.0/16 summary-only attribute-map [[SUM-RM]]
+router bgp 65010 ;;   address-family ipv4 unicast ;;     default-information originate ;;     dampening 15 750 2000 60
+router bgp 65010 ;;   neighbor 10.1.1.9 ;;     address-family ipv4 unicast ;;       default-originate route-map [[DEF-RM]] ;;       soft-reconfiguration inbound always
+router bgp 65010 ;;   neighbor 10.1.1.9 ;;     address-family ipv4 unicast ;;       filter-list [[AS-OUT]] out ;;       unsuppress-map [[SPLIT-RM]]
+route-map [[DEF-RM]] deny 5 ;;   match ip next-hop prefix-list [[NH-PL]] ;;   match tag 100 ;;   continue 20
+route-map X permit 5 ;;   set extcommunity evpn rmac 0200.0000.0001 ;;   set ip next-hop 10.1.1.9
+ip extcommunity-list standard [[EXT-CL]] seq 10 permit rt 65010:1
+ip sla 5 ;;   udp-jitter 10.1.1.9 16384 codec g711alaw ;;   tag [[Leeds probe]]
+ip sla key-chain [[SLAKEYS]]
+mpls label range 16 471804 ;; mpls ldp password required for [[LDP-PL]]
+class-map type control-plane match-any [[COPP-NMS]] ;;   match access-group name [[NMS-ONLY]]
+vlan access-map [[VACL-A]] 10 ;;   match ip address [[NMS-ONLY]] ;;   action forward ;; vlan filter [[VACL-A]] vlan-list 10-20
+time-range [[OFFICE-HRS]] ;;   periodic weekdays 08:00:00 to 18:00:00
+ip nat pool [[NATP]] 10.1.1.1 10.1.1.9 prefix-length 24
+ip nat inside source list [[NATACL]] pool [[NATP]] overload
+feature tacacs+ ;; feature ldap ;; feature netflow ;; feature sla responder
+ldap search-map [[LDAPMAP]] ;;   userprofile attribute-name description search-filter cn=x base-DN dc=x
+aaa group server ldap [[LDAPSRV]] ;;     server 10.1.1.9 ;;     ldap-search-map [[LDAPMAP]]
+logging level aaa 6 ;; logging monitor 6 ;; logging console 3 ;; logging event link-status default
+poap transit ;; interface Ethernet101/1/1 ;;   switchport mode fex-fabric ;; fex 101 ;;   pinning max-links 1 ;;   description [[Leeds rack nine]]
+guestshell run python3 /bootflash/x.py --password {{}}
+install all nxos bootflash:nxos64-cs.10.4.2.F.bin
+show running-config | section bgp
+username bob ssh-cert-dn "CN=[[bob.tate]], OU=[[Kettle Ops]]" rsa
+crypto certificatemap mapname [[CMAP]] ;; crypto ca lookup local
+vpc 10 ;; track 10 ip route 10.2.0.0/16 reachability ;;   vrf member [[TENANT-A]]
+2026 Dec 30 12:01:01 [[LDN-LEAF-04]] %AAA-6-AAA_ACCOUNTING_MESSAGE: update:10.1.1.9@pts/0:[[ptate]]:configure terminal ; interface Ethernet1/1 (SUCCESS)
+2026 Dec 30 12:01:01 [[LDN-LEAF-04]] %AUTHPRIV-6-SYSTEM_MSG: START: ssh service pid=1234 from=::ffff:10.1.1.9 - xinetd[1234]
+2026 Dec 30 12:01:01 [[LDN-LEAF-04]] %LOCAL0-6-SYSTEM_MSG: [[ptate]] logged in from 10.1.1.9
+Wed Dec 30 12:01:01 2026:type=update:id=10.1.1.9@pts/0:user=[[ptate]]:cmd=configure terminal ; snmp-server community {{}} ro (SUCCESS)
+NAME             LINE         TIME         IDLE          PID COMMENT ;; [[ptate]]           pts/0        Dec 30 12:01 .         1234 (10.1.1.9) *
+Kernel uptime is 100 day(s), 2 hour(s), 3 minute(s), 4 second(s) ;; Last reset at 5 usecs after Wed Dec 30 12:01:01 2026 ;;   Reason: Reset Requested by CLI command reload

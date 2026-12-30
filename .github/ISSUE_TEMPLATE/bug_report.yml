@@ -13,6 +13,7 @@ body:
       label: Vendor
       options:
         - Cisco IOS / IOS-XE
+        - Cisco NX-OS
         - FortiGate
         - Extreme EXOS
         - Other or not relevant

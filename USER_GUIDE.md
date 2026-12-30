@@ -6,7 +6,7 @@ This tool replaces the sensitive values in your configs and logs with fake ones,
 
 **It cannot promise that nothing leaks.** It catches the patterns it knows. You must read the sanitized text before you share it, and follow your company's rules on what may be shared. Please read [What it does not hide](#what-it-does-not-hide) before your first real use.
 
-Supported: **Cisco IOS/IOS-XE, FortiGate and Extreme EXOS**.
+Supported: **Cisco IOS/IOS-XE, Cisco NX-OS, FortiGate and Extreme EXOS**. NX-OS is new and has only been checked with made-up lines, so read its output with extra care.
 
 ## Start the app
 
@@ -106,7 +106,7 @@ The same secret always gets the same number within a run, so the AI can still sp
 - **A password that is an ordinary word**, in a command the tool does not know. Long random-looking values are flagged even there, but at least 1 in 4 random values of 16 characters, and most shorter ones, are missed.
 - **Everything in a description**, apart from addresses and names it already knows, if you untick Mask Descriptions.
 
-**Other vendors are not supported.** Cisco NX-OS, ASA/FTD, IOS XR, Juniper Junos, Arista EOS and text the tool does not recognise are blocked until you accept the risk, because hostnames, usernames and even passwords can remain without being flagged. Other systems that copy the Cisco IOS command style, and short snippets that look the same on both, can be taken for Cisco IOS and are not blocked: check the vendor name at the top of the page.
+**Other vendors are not supported.** Cisco ASA/FTD, IOS XR, Juniper Junos, Arista EOS and text the tool does not recognise are blocked until you accept the risk, because hostnames, usernames and even passwords can remain without being flagged. Other systems that copy the Cisco IOS command style, and short snippets that look the same on both, can be taken for Cisco IOS and are not blocked: check the vendor name at the top of the page.
 
 **On your PC**
 - Windows clipboard history (**Win+V**) may keep configs you copied. Clear it, or turn it off.
