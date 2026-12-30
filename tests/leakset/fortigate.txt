@@ -689,3 +689,7 @@ config authentication setting ;;     set captive-portal-port 7830 ;; end
 config system probe-response ;;     set mode none ;; end
 FortiGate-60F # get system performance status ;; CPU states: 1% user 0% system 0% nice 99% idle
 name: x ;; phase1-interface ver: 2 ;; proxyid_num: 1 ;; bound_if=5 lgwy=static/1 tun=intf mode=auto/1 encap=none/552
+@before
+execute vpn certificate local import tftp x.p12 10.1.1.9 p12 {{}}
+execute vpn certificate local import tftp x.cer 10.1.1.9 cer
+config system central-management ;;     set serial-number "[[FMG-VMTM24001234]]" ;; end

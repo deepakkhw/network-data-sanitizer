@@ -41,3 +41,14 @@ junos | Hostname: PLUM-J1 ;; Model: srx345 ;; Junos: 21.4R3-S5.4
 unknown | set deviceconfig system hostname PLUM-PA ;; set mgt-config users admin phash $5$plumke$8kQzR1xY5vN3wT7uJ2mLb
 unknown | /ip address ;; add address=10.1.1.1/24 interface=ether1 ;; /user add name=jane password=kettle77
 unknown | sysname PLUM-HW ;; local-user jane password irreversible-cipher kettle77
+arista_eos | ! Command: show running-config ;; ! device: PLUM-SW1 (DCS-7050SX3-48YC8, EOS-4.30.2F) ;; ! ;; hostname PLUM-SW1
+arista_eos | hostname PLUM-SW1 ;; interface Ethernet1 ;;  no switchport ;;  ip address 10.1.1.1/31
+arista_eos | interface Management1 ;;  ip address 10.1.1.1/24
+arista_eos | interface Vxlan1 ;;  vxlan source-interface Loopback1 ;;  vxlan udp-port 4789
+arista_eos | hostname PLUM-SW1 ;; management api http-commands ;;  no shutdown
+arista_eos | hostname PLUM-SW1 ;; mlag configuration ;;  domain-id PLUM
+arista_eos | username jane privilege 15 role network-admin secret sha512 $6$plumke$8kQzR1xY5vN3wT7uJ2mLb
+arista_eos | daemon TerminAttr ;;  exec /usr/bin/TerminAttr -cvauth=key,kettle77 -cvcompression=gzip
+arista_eos | vrf instance PLUM ;; ip routing vrf PLUM
+arista_eos | Dec 30 12:01:01 PLUM-SW1 Ebra: %LINEPROTO-5-UPDOWN: Line protocol on Interface Ethernet1, changed state to down
+arista_eos | Arista DCS-7050SX3-48YC8-F ;; Hardware version: 11.00 ;; Software image version: 4.30.2F

@@ -133,6 +133,13 @@ class TestNames(_Case):
                 for name in names:
                     self.assertNotIn(name, out)
 
+    def test_key_names_and_serials_are_masked_in_ai_mode(self) -> None:
+        self.assertNotIn("KettleKey", self.out(IOS + "crypto gdoi group G\n server local\n  rekey authentication mypubkey rsa KettleKey\n"))
+        self.assertNotIn("KettleChain", self.out(
+            FGT + 'config router ospf\n    config ospf-interface\n        edit "o"\n            set md5-keychain "KettleChain"\n        next\n    end\nend\n'))
+        out = self.out(FGT + 'config system central-management\n    set serial-number "FMG-VMTM24001234" "FAZ-VMTM24001235"\nend\n')
+        self.assertNotIn("VMTM", out)
+
     def test_a_time_zone_is_not_a_hostname(self) -> None:
         for line in ("Dec 30 12:01:01.123 GST: %LINK-3-UPDOWN: Interface Gi0/1, changed state to down",
                      "*Dec 30 12:01:01.123: %SYS-5-RESTART: System restarted"):
@@ -208,6 +215,7 @@ class TestUnsupportedVendors(unittest.TestCase):
         "cisco_asa": "ASA Version 9.18(3)\nhostname PLUM-ASA\ninterface GigabitEthernet0/0\n nameif outside\n",
         "cisco_iosxr": "hostname PLUM-XR\ninterface Bundle-Ether10\n ipv4 address 10.1.1.1 255.255.255.0\n",
         "junos": "set system host-name PLUM-J1\nset interfaces ge-0/0/0 unit 0\n",
+        "arista_eos": "hostname PLUM-SW1\ninterface Ethernet1\n no switchport\n",
         "unknown": "widget one\nwidget two\n",
     }
 
@@ -222,6 +230,11 @@ class TestUnsupportedVendors(unittest.TestCase):
                     self.assertIn((0, "unsupported_vendor"), [(f.line_number, f.finding_type) for f in res.leak_check.findings])
                     self.assertIn("not supported", res.files[0].warnings[0])
 
+    def test_arista_streaming_key_is_removed(self) -> None:
+        text = "daemon TerminAttr\n exec /usr/bin/TerminAttr -cvaddr=10.1.1.9:9910 -cvauth=key,kettleblue -cvvrf=MGMT\n"
+        for mode in ("standard", "tac"):
+            self.assertIn("-cvauth=key,<SECRET_REMOVED_001> -cvvrf=", sanitize_text(text, mode=mode).files[0].content)
+
     def test_nxos_snmp_hashes_are_removed(self) -> None:
         for mode in ("standard", "tac"):
             out = sanitize_text(self.NXOS, mode=mode).files[0].content
@@ -234,6 +247,12 @@ class TestUnsupportedVendors(unittest.TestCase):
             "vrf definition RED\n rd 65010:1\n",
             "interface Gi0/1\n description to NX-OS feature bgp nameif outside\n",
             "ipv6 access-list V6\n permit ipv6 any any\n",
+            "interface Ethernet0\n no ip address\n",  # ISR with a VDSL port
+            "interface Ethernet0/1\n no shutdown\n",
+            "interface Gi0/1\n description to PLUM-SW1 interface Ethernet1 management ssh\n",
+            "Dec 30 12:01:01 PLUM-R1 77: Dec 30 08:01:01.123 GST: %LINK-3-UPDOWN: Interface Gi0/1, changed state to down\n",
+            "Dec 30 12:01:01.123 GST: %SYS-5-RESTART: System restarted\n",
+            "PLUM-R1#show lldp neighbors detail\nSystem Description:\nArista Networks EOS version 4.30.2F running on an Arista Networks DCS-7050SX3\n",
             "PLUM-R1#show cdp neighbors detail\nDevice ID: PLUM-N9K\nVersion :\nCisco Nexus Operating System (NX-OS) Software\n",
         ]
         for text in extra:

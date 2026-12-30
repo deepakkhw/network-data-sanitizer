@@ -55,10 +55,10 @@ In For AI mode, the fake addresses are different in every session. Subnet relati
 | Cisco IOS / IOS-XE | Supported |
 | FortiGate | Supported |
 | Extreme EXOS | Supported |
-| Cisco NX-OS, Cisco ASA/FTD, Cisco IOS XR, Juniper Junos | **Not supported.** Recognised, and the export is blocked until you accept the risk. |
+| Cisco NX-OS, Cisco ASA/FTD, Cisco IOS XR, Juniper Junos, Arista EOS | **Not supported.** Recognised, and the export is blocked until you accept the risk. |
 | Anything else | **Not supported.** Blocked the same way when the text is not recognised. |
 
-Secrets can remain in the output of an unsupported vendor without being flagged. Accept that risk only after you have read the whole output. Systems that copy the Cisco IOS command style, such as Arista EOS, can still be taken for Cisco IOS, so check the vendor name on the page.
+Secrets can remain in the output of an unsupported vendor without being flagged. Accept that risk only after you have read the whole output. Other systems that copy the Cisco IOS command style, and short snippets that look the same on both, can still be taken for Cisco IOS, so check the vendor name on the page.
 
 More vendors are planned.
 
@@ -69,10 +69,10 @@ More vendors are planned.
 | Vendor | Secrets | Removed | Export blocked | Leaked without a warning | Names | Masked | Normal lines | Blocked for no reason |
 |---|---|---|---|---|---|---|---|---|
 | Cisco IOS / IOS-XE | 325 | 302 | 22 | 1 | 102 | 102 | 235 | 3 |
-| FortiGate | 191 | 176 | 12 | 3 | 62 | 61 | 170 | 0 |
-| Extreme EXOS | 171 | 163 | 7 | 1 | 96 | 96 | 191 | 0 |
+| FortiGate | 192 | 177 | 12 | 3 | 63 | 62 | 171 | 0 |
+| Extreme EXOS | 175 | 167 | 7 | 1 | 97 | 97 | 192 | 0 |
 
-Unsupported vendors: 41 of 41 samples were recognised and blocked.
+Unsupported vendors: 52 of 52 samples were recognised and blocked.
 
 - **Export blocked** means the secret is still there, but the line is flagged and nothing can be copied until you act.
 - The lines that still leak are listed in [`known_gaps.txt`](tests/leakset/known_gaps.txt).

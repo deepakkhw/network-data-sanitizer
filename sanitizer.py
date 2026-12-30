@@ -63,10 +63,12 @@ UNSUPPORTED_VENDORS = {
     "cisco_asa": "Cisco ASA/FTD",
     "cisco_iosxr": "Cisco IOS XR",
     "junos": "Juniper Junos",
+    "arista_eos": "Arista EOS",
     "unknown": "an unrecognized vendor",
 }
 # Whose rules still catch most of an unsupported vendor's syntax (the rest get every rule)
-_RULE_FAMILY = {"cisco_nxos": "cisco_ios", "cisco_asa": "cisco_ios", "cisco_iosxr": "cisco_ios", "junos": "unknown"}
+_RULE_FAMILY = {"cisco_nxos": "cisco_ios", "cisco_asa": "cisco_ios", "cisco_iosxr": "cisco_ios", "junos": "unknown",
+                "arista_eos": "cisco_ios"}
 
 DEFAULT_COMMUNITIES = frozenset({"public", "private"})
 
@@ -759,7 +761,7 @@ _UNSUPPORTED_SIGNS: Tuple[Tuple[str, "re.Pattern[str]"], ...] = (
         r"|^feature (?:bgp|ospf|ospfv3|eigrp|isis|pim|vpc|lacp|lldp|interface-vlan|hsrp|vrrp|vn-segment-vlan-based|nv overlay|tacacs\+"
         r"|ssh|telnet|nxapi|bash-shell|dhcp|udld|bfd|pbr|netflow|sflow|private-vlan|port-security|scp-server|sftp-server|fabric forwarding"
         r"|netconf|restconf|grpc|fcoe|npiv|privilege|telemetry)\s*$"
-        r"|^\s*username \S+ .*\brole (?:network|vdc)-\w|^\s*snmp-server user \S.*\blocalized\w*key\b"
+        r"|^\s*username \S+ (?!.*\bsecret ).*\brole (?:network|vdc)-\w|^\s*snmp-server user \S.*\blocalized\w*key\b"
         r"|%\$ VDC-\d+ %\$|^(?:<\d+>)?\d{4} [A-Z][a-z]{2} +\d+ [\d:.]+ \S+ %", re.MULTILINE)),
     ("cisco_iosxr", re.compile(
         r"^!! IOS XR |^\s*interface (?:preconfigure )?(?:Bundle-Ether|TenGigE|FortyGigE|MgmtEth)\d|^\s+ipv4 address \d|^ipv4 access-list \S"
@@ -771,6 +773,14 @@ _UNSUPPORTED_SIGNS: Tuple[Tuple[str, "re.Pattern[str]"], ...] = (
         r"|^\s*(?:system|interfaces|protocols|routing-options|policy-options|security|firewall|vlans|routing-instances|snmp|groups"
         r"|chassis|class-of-service|applications|forwarding-options|event-options) \{\s*$"
         r"|^## Last (?:commit|changed): |^Junos: \d|^\s*host-name \S+;", re.MULTILINE)),
+    # Cisco has an Ethernet0 but no Ethernet1; its syslog has a number or a time zone where EOS has the agent ("Ebra:")
+    ("arista_eos", re.compile(
+        r"^! device: \S+ \(|^! Command: show |^interface (?:Ethernet[1-9]\d*|Management\d|Vxlan\d+)\s*$"
+        r"|^management (?:api \S|(?:ssh|security|console|telnet|cvx|accounts|defaults)\s*$)|^mlag configuration\s*$|^daemon \S+\s*$"
+        r"|^vrf instance \S|^service routing protocols model |^spanning-tree mode mstp\s*$|^transceiver qsfp default-mode "
+        r"|^ip virtual-router mac-address |^\s+ip address virtual \d|^\s+vxlan (?:vlan|vrf|source-interface|udp-port) "
+        r"|^\s*username \S+ .*\bsecret sha512 |^boot system \S*\bEOS\S*\.swi|^Software image version: \d"
+        r"|^(?:<\d+>)?(?:[A-Z][a-z]{2} +\d+ \d\d:\d\d:\d\d|\d{4}-\d\d-\d\dT\S+) [^\s:]+ [A-Z][a-z][\w\-]*: %[A-Z]", re.MULTILINE)),
 )
 # Software banners count only outside neighbour tables, where they describe another device
 _UNSUPPORTED_BANNERS = (
@@ -778,6 +788,9 @@ _UNSUPPORTED_BANNERS = (
     ("cisco_asa", "Cisco Adaptive Security Appliance Software"),
     ("cisco_asa", "Cisco Firepower Threat Defense"),
     ("cisco_iosxr", "Cisco IOS XR Software"),
+    ("arista_eos", "Arista DCS-"),
+    ("arista_eos", "Arista CCS-"),
+    ("arista_eos", "Arista Networks EOS"),
 )
 _NEIGHBOUR_TABLE_RE = re.compile(r"^\s*(?:Device ID|System Description|Version ?:\s*$|Chassis id)", re.MULTILINE | re.IGNORECASE)
 
@@ -982,6 +995,7 @@ _CISCO_SECRETS = _rules(
     ("profile create", r"\bprofile\s+create\s+\d+\s+\S+\s+(?:chap|pap\S*)\s+\S+\s+" + _V, "secret_ppp_password"),
     ("server-key", r"\bserver-key\s+" + _E + _REST, "secret_key"),
     ("map-server", r"\bmap-server\s.*?\skey\s+" + _E + _V, "secret_key"),
+    ("cvauth", r"\bcvauth=[\w\-]+,(?P<s>[^\s,]+)", "secret_api_token"),  # Arista TerminAttr
     ("pac key", r"\bpac\s+key\s+" + _E + _V, "secret_key"),
     ("sap pmk", r"\bsap\s+pmk\s+" + _V, "secret_key"),
     ("cts", r"\bcts\s+(?:credentials\s+id\s+\S+|sxp\s+default)\s+password\s+" + _E + _V, "secret_password"),
@@ -1036,6 +1050,10 @@ _EXOS_SECRETS = _rules(
     ("local-user", r"\bnetlogin\s+local-user\s+(?:\"[^\"]*\"|\S+)\s+(?:password\s+)?" + _X
      + r"(?!(?:vlan-vsa|security-profile|encrypted)\b)" + _V, "secret_account_password"),
     ("privkey", r"\bssl\s+privkey\s+" + _X + r"passphrase\s+" + _V, "secret_password"),
+    ("privkey", r"\bssl\s+privkey\s+(?P<x>encrypted)\s+(?!passphrase\b)" + _V, "secret_password"),
+    ("ssh-key", r"\bstacking\s+ssh-key\s+" + _X + _V, "secret_key"),
+    # A bare number is the index of a key
+    ("sntp-client", r"\bsntp-client\s+(?:primary|secondary)\s+\S+\s+key\s+(?!\d+\s*$)" + _X + _V, "secret_ntp_key"),
     ("shared-key", r"\beaps\s+\S+\s+shared-key\s+" + _X + _V, "secret_key"),
     ("msdp", r"\bmsdp\s+peer\s+\S+\s+password\s+" + _X + r"(?!none\b)" + _V, "secret_password"),
     ("bgp", r"\bbgp\s+(?:neighbor|peer-group)\s+\S+\s+password\s+" + _X + r"(?!none\b)" + _V, "secret_bgp_md5"),
@@ -1066,7 +1084,7 @@ _FGT_SECRETS += _rules(
     ("headers", r"\bset\s+(?:http-)?headers\s+\"?(?!(?:content-type|accept|user-agent|host|connection)\s*:)[\w\-]+\s*:\s*"
      r"(?:(?:basic|bearer|token|apikey)\s+)?(?P<s>[^\s\";]+)", "secret_api_token"),
     ("exec", r"\bexec(?:ute)?\s+(?:backup|restore)\s+\S+\s+s?ftp\s+\S+\s+\S+\s+\S+\s+" + _V, "secret_password"),
-    ("exec", r"\bexec(?:ute)?\s+(?:backup|restore|vpn\s+certificate\s+\S+)\s+\S+\s+tftp\s+\S+\s+\S+\s+" + _V, "secret_password"),
+    ("exec", r"\bexec(?:ute)?\s+(?:backup|restore|vpn\s+certificate\s+\S+)\s+\S+\s+tftp\s+\S+\s+\S+\s+(?:p12\s+(?=\S)|(?!cer\s*$))" + _V, "secret_password"),
     ("radius-direct", r"\bauthserver\s+radius-direct\s+\S+\s+\d+\s+" + _V, "secret_shared_secret"),
     ("authserver", r"\bauthserver\s+(?:radius\s+\S+\s+\S+|radius-direct\s+\S+\s+\d+\s+\S+\s+\S+|(?!radius)\S+\s+\S+)\s+\S+\s+" + _V, "secret_password"),
 )
@@ -1087,6 +1105,7 @@ _GENERIC_SECRETS = _rules(
     ("securityname", r"\bcommunity\s+securityname\s*:\s*" + _V, "secret_snmp_community"),
     ("/bot", r"/bot\d+:(?P<s>[\w\-]+)", "secret_url_password"),
     ("curl", r"\bcurl\s(?:.*?\s)?(?-i:-u|--user)\s+[\"']?[^\s:\"']+:(?P<s>[^\s\"']+)", "secret_password"),
+    ("scp", r"\bscp2?\s(?:.*?\s)?[\w.\-]+:(?P<s>[^\s@/]+)@[\w.\-\[]", "secret_password"),
     ("aaaa", r"\b(?:ssh-(?:rsa|dss|ed25519)|ecdsa-sha2-\S+|user-key\s+\S+)\s+(?P<s>(?-i:AAAA)[\w+/=]+)", "secret_key"),
     ("snmp", r"\bsnmp(?:walk|get|set|getnext|bulkwalk|bulkget|trap|inform|table|status|df|netstat)\b"
      r"(?:.*?\s)-c\s*" + _V, "secret_snmp_community"),
@@ -1101,7 +1120,7 @@ _GENERIC_SECRETS = _rules(
      r"(?P<s>\"[^\"]*\"|[^\s,;]+)", "secret_key_value"),
     ("bearer", r"\bbearer\s+(?P<s>[A-Za-z0-9._~+/=\-]{8,})", "secret_api_token"),
 )
-_GENERIC_HINTS = ("snmp", "community", "://", "bearer", "authorization", "hook", "/bot", "curl ", "aaaa")
+_GENERIC_HINTS = ("snmp", "community", "://", "bearer", "authorization", "hook", "/bot", "curl ", "aaaa", "scp")
 _URL_QUERY_RE = re.compile(r"[?&][\w.\-]+=")
 _KV_HINT_RE = re.compile(r"(?:pass|pwd|psk|secret|key|token)\w*\s*[=:]", re.IGNORECASE)
 
@@ -1642,6 +1661,7 @@ _CISCO_NAMES = _names(
     ("pool", r"\bip\s+nat\s+.*?\spool\s+" + _N, "OBJ", "object"),
     ("ip host", r"^\s*ip\s+host\s+(?:vrf\s+\S+\s+)?(?!vrf\b)" + _N, "NODE", "hostname"),
     ("ip route", r"^\s*ip\s+route\s.*?\sname\s+" + _N, "OBJ", "object"),
+    ("mypubkey", r"\bauthentication\s+mypubkey\s+\S+\s+" + _N, "OBJ", "object"),
     ("owner", r"^\s+owner\s+" + _N, "USER", "username"),
     ("flow", r"\bflow\s+(?:record|exporter|monitor)\s+" + _N, "OBJ", "object"),
     ("zone", r"\bzone(?:-pair|-member)?\s+security\s+" + _N, "OBJ", "object"),
@@ -1699,6 +1719,7 @@ _GENERIC_NAMES = _names(
     ("password for", r"\bpassword\s+for\s+(?:invalid\s+user\s+)?" + _KVN + r"(?=\s+from\b)", "USER", "username"),
     (" by ", r"\b(?:change|updated|configured)\b.*?\bby\s+(?!console\b|vty)" + _KVN, "USER", "username"),
     ("://", r"://(?P<n>[^/\s:@<]+)(?::[^@\s/]*)?@", "USER", "username"),
+    ("scp", r"\bscp2?\s(?:.*?\s)?(?P<n>[\w.\-]+)(?::[^\s@/]*)?@[\w.\-\[]", "USER", "username"),
     ("-u", r"\bsnmp\w+\s.*?\s(?-i:-u)\s*" + _N, "USER", "username"),
     ("devname", r"\bdevname=" + _KVN, "NODE", "hostname"),
     ("name=", r"\b(?:srcname|dstname)=" + _KVN, "NODE", "hostname"),
@@ -1713,9 +1734,10 @@ _GENERIC_NAMES = _names(
 )
 _PROMPT_HINT_RE = re.compile(r"^[^\s].{0,80}[#>$]\s*[a-z]")
 
-_SERIAL_HINT_RE = re.compile(r"serial|s/n|\bsn\b|board id|F[A-Z][A-Z0-9]{10}\d{4}", re.IGNORECASE)
+_SERIAL_HINT_RE = re.compile(r"serial|s/n|\bsn\b|board id|F[A-Z][A-Z0-9]{10}\d{4}|F[A-Z]{2}-VM", re.IGNORECASE)
 _SERIAL_RES = [
-    re.compile(r"\b(?:serial[\s\-]?(?:number|num|no\.?)|s/n|sn|processor\s+board\s+id)\s*[:=#]?\s*(?P<n>(?=[A-Z0-9\-]*\d)[A-Z0-9][A-Z0-9\-]{7,24})\b", re.IGNORECASE),
+    re.compile(r"\b(?:serial[\s\-]?(?:number|num|no\.?)|s/n|sn|processor\s+board\s+id)\s*[:=#]?\s*\"?(?P<n>(?=[A-Z0-9\-]*\d)[A-Z0-9][A-Z0-9\-]{7,24})\b", re.IGNORECASE),
+    re.compile(r"(?<![\w\-])(?P<n>F[A-Z]{2}-VM[A-Z]{0,6}\d{6,12})(?![\w\-])"),
     re.compile(r"\bserial\s*[:=]\s*(?P<n>(?=[A-Z0-9\-]*\d)[A-Z0-9][A-Z0-9\-]{7,24})\b", re.IGNORECASE),
     re.compile(r"(?<![A-Z0-9_])(?P<n>F[A-Z][A-Z0-9]{10}\d{4})(?![A-Z0-9_])"),  # Fortinet
 ]
@@ -1725,7 +1747,7 @@ _FGT_REF_RE = re.compile(
     r"^(\s*set\s+(member|srcaddr6?|dstaddr6?|service|poolname|groups?|users?|srcintf|dstintf|interface|associated-interface"
     r"|device|vdom|phase1name|proxyid-src-name|ldap-server|radius-server|tacacs\+-server|authserver|usergroup|authusrgrp"
     r"|exclude-member|security-exempt-list|route-map-(?:in|out)|prefix-list-(?:in|out)|distribute-list-(?:in|out)"
-    r"|vpntunnel|traffic-shaper(?:-reverse)?|per-ip-shaper|server-name|[\w\-]+-profile|ips-sensor|application-list|dst|src"
+    r"|md5-keychain|vpntunnel|traffic-shaper(?:-reverse)?|per-ip-shaper|server-name|[\w\-]+-profile|ips-sensor|application-list|dst|src"
     r"|match-ip-address|match-interface|servercert|ssl-certificate|group-name|ssid|sslvpn-portal|portal|certificate|schedule|server-cert)\s+)(.*)$",
     re.IGNORECASE,
 )

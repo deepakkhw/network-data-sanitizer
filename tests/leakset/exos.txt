@@ -463,3 +463,9 @@ configure failsafe-account permit serial
 configure account all password-policy lockout-time-period 30
 configure netlogin dynamic-vlan enable
 Flags: (B) BFD Enabled, (c) 802.1ad customer VLAN, (C) EAPS Control VLAN
+@before
+configure sntp-client primary 10.1.1.9 key {{}}
+configure sntp-client primary 10.1.1.9 key 5
+configure ssl privkey encrypted "{{}}"
+configure stacking ssh-key {{}}
+scp2 [[jkettle]]:{{}}@10.1.1.9:/x.cfg x.cfg
