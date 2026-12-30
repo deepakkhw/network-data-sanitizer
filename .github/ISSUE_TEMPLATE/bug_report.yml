@@ -15,6 +15,7 @@ body:
         - Cisco IOS / IOS-XE
         - Cisco NX-OS
         - Cisco ASA
+        - Cisco FTD
         - FortiGate
         - Extreme EXOS
         - Other or not relevant

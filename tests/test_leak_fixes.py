@@ -3,13 +3,14 @@
 import contextlib
 import io
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
 
 import cli
 from rehydrate import rehydrate_text
-from sanitizer import UNSUPPORTED_VENDORS, build_audit_receipt, sanitize_text
+from sanitizer import UNSUPPORTED_VENDORS, build_audit_receipt, sanitize_bundle, sanitize_text
 
 IOS = "hostname PLUM-R1\ninterface Loopback0\n ip address 10.1.0.1 255.255.255.255\n"
 FGT = "#config-version=FGT60F-7.4.3-FW-build2573-240201:opmode=0:vdom=0\n"
@@ -321,11 +322,45 @@ class TestAsa(_Case):
         self.assertIn("password <SECRET_REMOVED_001> encrypted privilege 15", out)
 
 
+class TestFtd(_Case):
+    CONFIG = (": Saved\n:\nNGFW Version 7.2.5\n!\nhostname PLUM-FTD\ninterface Ethernet1/2\n nameif plum-in\nobject network PLUM-NET\n subnet 10.1.0.0 255.255.0.0\n"
+              "access-list CSM_FW_ACL_ remark rule-id 268435456: ACCESS POLICY: Plum Bank Leeds - Mandatory\n"
+              "access-list CSM_FW_ACL_ remark rule-id 268435456: L7 RULE: Allow Plum Web\n"
+              "access-list CSM_FW_ACL_ advanced permit tcp ifc plum-in object PLUM-NET ifc outside any rule-id 268435456\n"
+              "access-group CSM_FW_ACL_ global\n")
+
+    def test_a_config_passes_and_comes_back(self) -> None:
+        res = sanitize_text(self.CONFIG)
+        out = res.files[0].content
+        self.assertEqual((res.files[0].vendor, res.leak_check.findings, res.warnings), ("cisco_ftd", [], []))
+        self.assertNotIn("plum", out.lower())
+        self.assertIn("access-list CSM_FW_ACL_ remark rule-id 268435456: ACCESS POLICY: OBJ_", out)
+        self.assertIn(" - Mandatory\n", out)
+        self.assertEqual(rehydrate_text(out, res.session_map).text, self.CONFIG)
+
+    def test_a_rule_has_one_name_in_config_and_log(self) -> None:
+        log = "Dec 30 12:01:01 h %FTD-1-430003: ACPolicy: Plum Bank Leeds, AccessControlRuleName: Allow Plum Web, User: jkettle, Client: SSL client\n"
+        res = sanitize_bundle([("file_1", self.CONFIG), ("file_2", log)])
+        rule = re.search(r"L7 RULE: (\S+)", res.files[0].content).group(1)
+        self.assertIn(f"AccessControlRuleName: {rule}, User: ", res.files[1].content)
+        self.assertNotIn("jkettle", res.files[1].content)
+        self.assertEqual(rehydrate_text(res.files[1].content, res.session_map).text, log)
+
+    def test_registration_key_and_nat_id_are_removed(self) -> None:
+        for text in ("configure manager add 10.1.1.9 kettleblue plumnat77\n", "> configure manager add DONTRESOLVE kettleblue plumnat77 FMC1\n"):
+            for mode in ("standard", "tac"):
+                res = sanitize_text(text, mode=mode)
+                out = res.files[0].content
+                self.assertEqual(res.files[0].vendor, "cisco_ftd")
+                self.assertNotIn(WORD, out)
+                self.assertNotIn("plumnat77", out)
+                self.assertTrue(res.leak_check.passed)
+
+
 class TestUnsupportedVendors(unittest.TestCase):
     NXOS = ("version 10.3(3)\nhostname PLUM-N9K\nfeature bgp\nsnmp-server user admin network-admin auth md5 "
             "0x1234567890abcdef1234567890abcdef priv 0x1234567890abcdef1234567890abcdee localizedkey\n")
     SAMPLES = {
-        "cisco_ftd": "NGFW Version 7.2.5\nhostname PLUM-FTD\ninterface GigabitEthernet0/0\n nameif outside\n",
         "cisco_iosxr": "hostname PLUM-XR\ninterface Bundle-Ether10\n ipv4 address 10.1.1.1 255.255.255.0\n",
         "junos": "set system host-name PLUM-J1\nset interfaces ge-0/0/0 unit 0\n",
         "arista_eos": "hostname PLUM-SW1\ninterface Ethernet1\n no switchport\n",
