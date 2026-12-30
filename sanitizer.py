@@ -1761,6 +1761,7 @@ _FGT_SKIP_EDIT = ("system replacemsg", "system custom-language", "system session
 _PORT_NAME_RE = re.compile(
     r"^(?:port|wan|lan|dmz|internal|mgmt|ha|modem|fortilink|wifi|npu\w*|x|s|a|b|loopback|any|ssl\.\w+|l2t\.\w+|naf\.\w+|virtual-wan-link)[\d\-_/.]*$",
     re.IGNORECASE)
+_FGT_VDOM_INTERFACE_RE = re.compile(r"(?<![\w.\-/@])(?:ssl|l2t|naf)\.(?P<n>\w[\w\-]*)(?![\w.\-])")  # ends in a VDOM's name
 _LDAP_PART_RE = re.compile(r"\b(dc|cn|ou|o|uid)=([^,\"=]+)", re.IGNORECASE)
 
 # Built-in names that identify nobody and carry meaning for the reader
@@ -1931,6 +1932,8 @@ def _pass3c_names(run: _Run, f: _FileWorkingState) -> None:
                         return _mask(idx, r.group("n"), *kind)
 
                     new = m.group(1) + re.sub(_N, _ref, m.group(3))
+            if "ssl." in new or "l2t." in new or "naf." in new:
+                new = _apply(idx, new, _FGT_VDOM_INTERFACE_RE, "OBJ", "object")
             if "dc=" in low:
                 def _dn(m: "re.Match[str]") -> str:
                     kind = ("DOMAIN", "domain") if m.group(1).lower() == "dc" else ("OBJ", "object")
@@ -2395,6 +2398,22 @@ recovery prompt change changed expired none text key string authorization ro rw 
 failed failure hex index security-model storage-type prompting-only set-key ckn option fallback rollover
 through log all fail phrase address hostname table simple default vlan
 """.split())
+# Folders of a threat feed's address that say nothing; any other folder may be an access key
+_FEED_FOLDER = r"(?:<[^>\s]*>|[^/\s\"?<]{1,5}|(?:web)?hooks|v?\d+|domains?|hashes|public|downloads?|static|blocklists?|threats?|export|master|latest)"
+_NOT_A_LOGIN = (r"(?!(?:a|an|the|your|you|my|our|no|not|any|each|only|this|that|user|username|account|valid|local|ldap|radius|tacacs\+?|saml|sso|ssh|https?"
+                r"|mfa|2fa|certificates?|ok|success|successful|allowed|blocked|denied|permitted|supported|optional|down|up|on|off|done|pending|complete|via"
+                r"|by|in|at|from|handled|managed|controlled|performed|processed|checked|provided|disabled|enabled|required|failed)\b)")
+# Places where a value may be a secret or may be harmless. They are flagged, not removed: removing a guessed
+# word would also remove every other copy of it. Each regex runs only on lines with one of its texts.
+_GUESS_PATTERNS: Tuple[Tuple[Tuple[str, ...], "re.Pattern[str]"], ...] = (
+    (("option 43 ",), re.compile(r"\boption\s+43\s+(?:instance\s+\d+\s+)?ascii\s+(?!\"?[\d.,:;\s]+\"?\s*$)(\S+)", re.IGNORECASE)),
+    (("run script ",), re.compile(r"\brun\s+script\s+\S+\s+(?:(?:[\d.:/]+|[A-Z]+_\d{3,}|<\S+>)\s+)*(?![\d.:/]+(?:\s|$))(\S+)", re.IGNORECASE)),
+    (("set resource ",), re.compile(
+        r"^\s*set\s+resource\s+\"?(?:https?://)?[^/\s\"?]+/(?:" + _FEED_FOLDER + r"/)*(?!" + _FEED_FOLDER + r"(?:[/\s\"]|$))"
+        r"([^/\s\"?]+(?=/)|[^/\s\"?.]{6,}(?=[\"\s]|$))", re.IGNORECASE)),
+    ((" is ", " are ", " with ", " using "), re.compile(
+        r"\b(?:log\s?[io]n|sign[\s\-]in|auth|credentials?|creds)\s+(?:is|are|with|using)\s+[\"']?" + _NOT_A_LOGIN + r"(\S+)", re.IGNORECASE)),
+)
 _SUSPICIOUS_PATTERNS: List[Tuple[str, "re.Pattern[str]"]] = [
     ("password_keyword", re.compile(
         r"(?:password|passwd|passphrase|[\w-]*-pwd)\d?(?![\w\-])[\\\"']*\s*[:=]?\s*[\\\"']*(?:is\s+)?(?:(?:hidden|encrypted|\d)\s+)?(\S+)", re.IGNORECASE)),
@@ -2551,6 +2570,7 @@ def run_leak_check(files: List[SanitizedFile], smap: SessionMap) -> LeakCheckRes
 
         content_low = sf.content.lower()
         hints = [h for h in _SUSPICIOUS_HINTS if h in content_low]
+        guesses = [g for g in _GUESS_PATTERNS if any(h in content_low for h in g[0])]
         asn_lines = _asn_lines(lines) if smap.asn_map else ()
         for i, line in enumerate(lines):
             if not line:
@@ -2606,6 +2626,9 @@ def run_leak_check(files: List[SanitizedFile], smap: SessionMap) -> LeakCheckRes
                 for name, pat in _SUSPICIOUS_PATTERNS:
                     if any(not _is_safe_value(m.group(1)) for m in pat.finditer(raw_line)):
                         _add(sf.file_label, ln, name, f"Suspicious pattern '{name}' requires human review.")
+            for texts, pat in guesses:
+                if any(h in low for h in texts) and any(not _is_safe_value(m.group(1)) for m in pat.finditer(raw_line)):
+                    _add(sf.file_label, ln, "secret_keyword", "A value here may be a secret and requires human review.")
             if "$" in raw_line or "ENC" in raw_line or "BEGIN" in raw_line:
                 for name, pat in _SUSPICIOUS_ANY:
                     if pat.search(raw_line):

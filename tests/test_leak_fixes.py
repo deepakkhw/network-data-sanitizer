@@ -178,6 +178,68 @@ class TestLargeCommunities(_Case):
         self.assertEqual(res.session_map.asn_map, {})
 
 
+class TestGuessedSecrets(_Case):
+    """Values that may be secret or harmless: flagged, never removed on a guess."""
+
+    FEED = FGT + 'config system external-resource\n    edit "f"\n        set resource "https://feeds.example.com/'
+    CASES = (
+        (IOS + 'ip dhcp pool P\n option 43 ascii "', '"\n'),
+        (EXOS + "run script x.py ", "\n"),
+        (EXOS + "run script x.py 10.1.1.9 5 ", " 7\n"),
+        (FEED, '/list.txt"\n'),
+        (FEED + "api/v2/", '"\n'),
+        (FGT + 'config system automation-action\n    edit "a"\n        set message "login with ', '"\n'),
+    )
+
+    def test_flagged_in_both_modes_without_showing_the_value(self) -> None:
+        for before, after in self.CASES:
+            for mode in ("standard", "tac"):
+                with self.subTest(before=before[-40:], mode=mode):
+                    res = sanitize_text(before + WORD + after, mode=mode)
+                    self.assertEqual([f.finding_type for f in res.leak_check.findings], ["secret_keyword"])
+                    self.assertNotIn(WORD, repr(res.leak_check.findings))
+
+    def test_a_sensitive_word_clears_the_flag(self) -> None:
+        for before, after in self.CASES:
+            with self.subTest(before[-40:]):
+                res = sanitize_text(before + WORD + after, mode="tac", sensitive_words=[WORD])
+                self.assertTrue(res.leak_check.passed, res.leak_check.findings)
+                self.assertNotIn(WORD, res.files[0].content)
+
+    def test_comment_is_masked_for_ai_and_flagged_for_tac(self) -> None:
+        text = f'{FGT}config log syslogd setting\n    set comment "auth is {WORD}"\nend\n'
+        self.assertNotIn(WORD, self.out(text))
+        self.assertFalse(sanitize_text(text, mode="tac").leak_check.passed)
+
+    def test_harmless_lines_are_not_flagged(self) -> None:
+        for text in (IOS + 'ip dhcp pool P\n option 43 ascii "10.1.1.9,10.1.1.8"\n option 43 hex f104.0a01.0109\n option 60 ascii "Cisco AP c1240"\n',
+                     EXOS + "run script backup.py\nrun script backup.py 10.1.1.9 5\n",
+                     self.FEED + 'lists/ip/block.txt"\n', self.FEED + 'block.txt"\n', self.FEED + 'api/v2/feed"\n', self.FEED + 'drop/drop.txt"\n',
+                     IOS + "interface Gi0/1\n description Customer login is handled by ISE\n",
+                     IOS + "interface Gi0/1\n description login is blocked, auth is done with your account\n",
+                     IOS + "Dec 30 12:01:01 GST: %SEC_LOGIN-5-LOGIN_SUCCESS: Login Success [user: joe] at 12:01:01\n"):
+            with self.subTest(text[-60:]):
+                self.out(text, "tac")
+
+
+class TestVdomInterfaces(_Case):
+    def test_vdom_name_goes_and_comes_back(self) -> None:
+        text = (FGT + 'config vdom\n    edit KettleBank\n    next\nend\nconfig system interface\n    edit "ssl.KettleBank"\n        set vdom "KettleBank"\n    next\nend\n'
+                'config firewall policy\n    edit 1\n        set srcintf "ssl.KettleBank"\n        set dstintf "ssl.root"\n    next\nend\n')
+        res = sanitize_text(text)
+        out = res.files[0].content
+        self.assertTrue(res.leak_check.passed, res.leak_check.findings)
+        self.assertNotIn("Kettle", out)
+        self.assertIn('"ssl.root"', out)
+        name = [x for x in out.splitlines() if "set vdom" in x][0].split('"')[1]
+        self.assertEqual(out.count(f'"ssl.{name}"'), 2)
+        self.assertEqual(rehydrate_text(out, res.session_map).text, text)
+
+    def test_known_only_from_the_interface(self) -> None:
+        out = self.out(FGT + 'date=2026-12-30 devname="F1" srcintf="ssl.KettleBank" dstintf="port1"\n')
+        self.assertNotIn("KettleBank", out)
+
+
 class TestRandomValues(unittest.TestCase):
     def _kinds(self, line: str, mode: str = "tac"):
         res = sanitize_text(f"{IOS}{line}\n", mode=mode)

@@ -69,6 +69,7 @@ Use this when you open a support case and the vendor's engineer needs to see the
 - Step 3 is switched off, because there is nothing to restore.
 - If a password is also used as a name (for example a user called `plum` with the password `plum`), the name is removed too.
 - A description with a word such as "password" in it may be flagged. Read the line, then tick **Override** if it is safe.
+- Some lines are flagged because the tool can only guess: DHCP option 43 text, words after `run script`, folders in a FortiGate threat feed address, and text such as "login with ...". If the value is secret, add it to the sensitive words and sanitize again.
 - The receipt records which mode you used. Hard Wipe sets the mode back to **For AI**.
 
 ## What changes (For AI mode)
