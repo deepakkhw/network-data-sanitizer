@@ -754,26 +754,27 @@ def _maybe_exos(text: str) -> bool:
 
 # Signs of the vendors that look like Cisco IOS. Each one must be something IOS / IOS-XE never
 # prints at that position, because a match on an unsupported vendor blocks the export.
+# Every alternative starts with "^": one that does not makes the search several times slower.
 _VENDOR_SIGNS: Tuple[Tuple[str, "re.Pattern[str]"], ...] = (
     ("cisco_ftd", re.compile(
-        r"^NGFW Version \d|%FTD-(?:\S+-)?\d-\d+|^access-list CSM_FW_ACL_ |^> ?(?:show|configure|system support) |Threat Defense \(\d+\) Version \d"
+        r"^NGFW Version \d|^(?:[^%\n]*%)+?FTD-(?:\S+-)?\d-\d+|^access-list CSM_FW_ACL_ |^> ?(?:show|configure|system support) |Threat Defense \(\d+\) Version \d"
         r"|^(?:> ?)?configure (?:manager|user|multi-instance) [a-z]|^(?:> ?)?configure network (?:hostname|dns|ipv[46]|http-proxy|management-) ?\S"
-        r"|\bremark rule-id \d+: |^={8,}\[ Rule Set: |^-{8,}\[ Rule: ", re.MULTILINE)),
+        r"|^access-list \S+ (?:line \d+ )?remark rule-id \d+: |^={8,}\[ Rule Set: |^-{8,}\[ Rule: ", re.MULTILINE)),
     ("cisco_asa", re.compile(
         r"^(?:ASA|PIX) Version \d|^: Saved\s*$|^\s+nameif \S|^\s+security-level \d|^same-security-traffic "
         r"|^tunnel-group \S+ (?:type|\S*-attributes)|^access-list \S+ (?:line \d+ )?(?:extended|webtype|ethertype) |^group-policy \S|^nat \(|^passwd \S|^object service |^object-group (?:protocol|icmp-type|user) |^ (?:network|service|group|port)-object |^dynamic-access-policy-record |^name \d+\.\d+\.\d+\.\d+ \S|^crypto ca trustpoint .*\n(?=(?: .*\n)* (?:enrollment self|keypair))|^route [A-Za-z]\S* \d|^access-group \S+ (?:in|out|global)\b"
-        r"|^object network |^aaa-server \S|^failover (?:lan|key|link|interface|ipsec)\b|%(?:ASA|PIX)-(?:\S+-)?\d-\d+", re.MULTILINE)),
+        r"|^object network |^aaa-server \S|^failover (?:lan|key|link|interface|ipsec)\b|^(?:[^%\n]*%)+?(?:ASA|PIX)-(?:\S+-)?\d-\d+", re.MULTILINE)),
     ("cisco_nxos", re.compile(
         r"^!Command: show |^version \d+\.\d+\(\d+\w*\)(?:\S|\s+Bios)|^\s*boot nxos |^vpc domain \d|^vdc \S+ id \d|^interface mgmt0\b"
         r"|^feature (?:bgp|ospf|ospfv3|eigrp|isis|pim|vpc|lacp|lldp|interface-vlan|hsrp|vrrp|vn-segment-vlan-based|nv overlay|tacacs\+"
         r"|ssh|telnet|nxapi|bash-shell|dhcp|udld|bfd|pbr|netflow|sflow|private-vlan|port-security|scp-server|sftp-server|fabric forwarding"
         r"|netconf|restconf|grpc|fcoe|npiv|privilege|telemetry)\s*$"
         r"|^\s*username \S+ (?!.*\bsecret ).*\brole (?:network|vdc)-\w|^\s*snmp-server user \S.*\blocalized\w*key\b"
-        r"|%\$ VDC-\d+ %\$|^(?:<\d+>)?\d{4} [A-Z][a-z]{2} +\d+ [\d:.]+ \S+ %", re.MULTILINE)),
+        r"|^(?:[^%\n]*%)+?\$ VDC-\d+ %\$|^(?:<\d+>)?\d{4} [A-Z][a-z]{2} +\d+ [\d:.]+ \S+ %", re.MULTILINE)),
     ("cisco_iosxr", re.compile(
         r"^!! IOS XR |^\s*interface (?:preconfigure )?(?:Bundle-Ether|TenGigE|FortyGigE|MgmtEth)\d|^\s+ipv4 address \d|^ipv4 access-list \S"
         r"|^(?:prefix|community|as-path|extcommunity)-set \S|^end-(?:policy|set)\s*$|^router static\s*$|^taskgroup \S"
-        r"|(?:^|\s)RP/\d+/\S+/CPU\d+:", re.MULTILINE)),
+        r"|^(?:[^\n]*\s)?RP/\d+/\S+/CPU\d+:", re.MULTILINE)),
     ("junos", re.compile(
         r"^\s*(?:set|delete|deactivate) (?:system|interfaces|protocols|routing-options|policy-options|security|firewall|vlans"
         r"|routing-instances|snmp|groups|chassis|class-of-service|access|applications|switch-options|forwarding-options|event-options) [\w<]"
