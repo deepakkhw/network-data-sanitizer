@@ -1,8 +1,8 @@
 # Network Data Sanitizer: user guide
 
-For version 0.3.0 on Windows.
+For version 0.4.0 on Windows.
 
-This tool replaces the sensitive values in your configs and logs with fake ones, so you can ask an AI about them. It then puts your real values back into the AI's answer. Everything runs on your own PC.
+This tool replaces the sensitive values in your configs and logs with fake ones, so you can ask an AI about them. It then puts your real values back into the AI's answer. A second mode, [For TAC](#tac-mode), removes only the secrets, for vendor support cases. Everything runs on your own PC.
 
 **It cannot promise that nothing leaks.** It catches the patterns it knows. You must read the sanitized text before you share it, and follow your company's rules on what may be shared. Please read [What it does not hide](#what-it-does-not-hide) before your first real use.
 
@@ -31,7 +31,7 @@ The window prints nothing and stays open; that is normal. Open <http://127.0.0.1
 ### 1. Input
 1. Drop your files on the page, or paste text. Put related devices in **one run**, so the same value gets the same fake value in every file.
 2. In **Additional sensitive words**, type customer, site, project and people's names, separated by commas. The tool cannot guess these. See [Choosing sensitive words](#choosing-sensitive-words).
-3. Leave **Mask Descriptions** ticked unless you need the AI to read the descriptions.
+3. Leave **Mode** on **For AI**. Leave **Mask Descriptions** ticked unless you need the AI to read the descriptions.
 4. Click **Sanitize Configuration**.
 
 ### 2. Check, then copy
@@ -53,7 +53,24 @@ The window prints nothing and stays open; that is normal. Open <http://127.0.0.1
 ### When you finish
 Click **Hard Wipe**, then stop the app. **Hide Originals** hides the real values while you share your screen.
 
-## What changes
+## TAC mode
+
+Use this when you open a support case and the vendor's engineer needs to see the real network. In Step 1, set **Mode** to **For TAC**, then sanitize, check and copy as usual.
+
+| Removed | Stays real |
+|---|---|
+| Passwords, password hashes, pre-shared keys, routing and RADIUS/TACACS keys | IP addresses, AS numbers, MAC addresses |
+| SNMP communities and SNMPv3 passwords | Hostnames, usernames, domains, serial numbers |
+| Private keys and certificates | VRF, VLAN, ACL, object and policy names |
+| Your sensitive words | Descriptions, comments and banners |
+
+- **Do not paste TAC output into an AI.** It shows your customer's real network. Send it only to the vendor's support case, if your company allows that.
+- Step 3 is switched off, because there is nothing to restore.
+- If a password is also used as a name (for example a user called `plum` with the password `plum`), the name is removed too.
+- A description with a word such as "password" in it may be flagged. Read the line, then tick **Override** if it is safe.
+- The receipt records which mode you used. Hard Wipe sets the mode back to **For AI**.
+
+## What changes (For AI mode)
 
 | In your config | Becomes | Restored? |
 |---|---|---|
@@ -105,6 +122,7 @@ It uses the same rules, but can only sanitize. To restore an answer, use the web
 python cli.py sanitize router1.cfg switch1.cfg --out-dir sanitized_out --receipt audit.json --include-ai-note --sensitive-word PlumBank
 ```
 
+- For TAC mode, add `--mode tac`.
 - The results are `file_1.txt`, `file_2.txt` and so on, in the order you listed the files.
 - If lines are flagged, no sanitized text is written. Check them in your original file. To accept a safe line, run the command again with `--override file_1:42` added.
 - To see every option, run `python cli.py sanitize --help`.

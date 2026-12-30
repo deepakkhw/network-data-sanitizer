@@ -5,6 +5,7 @@ Usage examples:
     python cli.py sanitize router1.cfg --no-mask-descriptions --sensitive-word ProjectX
     python cli.py sanitize router1.cfg --out-dir sanitized_out
     python cli.py sanitize router1.cfg --out-dir sanitized_out --override file_1:42
+    python cli.py sanitize router1.cfg --out-dir for_tac --mode tac
 
 Security guarantees:
     - No sanitized text is printed or written until the leak check passes, or every
@@ -27,7 +28,7 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
-from sanitizer import SanitizationResult, build_audit_receipt, sanitize_bundle
+from sanitizer import MODES, SanitizationResult, build_audit_receipt, sanitize_bundle
 
 # UTF-32 must come first: its little-endian mark starts with the UTF-16 one
 _BOMS = (
@@ -109,12 +110,19 @@ def _check_output_paths(args: argparse.Namespace) -> None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="network-sanitizer",
-        description="Deterministic, offline network data sanitizer (Standard mode).",
+        description="Deterministic, offline network data sanitizer (Standard and TAC modes).",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
     san = sub.add_parser("sanitize", help="Sanitize one or more config/log files.")
     san.add_argument("files", nargs="+", help="Paths to input files.")
+    san.add_argument(
+        "--mode",
+        choices=MODES,
+        default="standard",
+        help="standard = hide secrets, addresses and names (for an AI). tac = remove only passwords, SNMP "
+        "communities, keys and certificates; real addresses and names stay (for a vendor support case).",
+    )
     san.add_argument(
         "--no-mask-descriptions",
         action="store_true",
@@ -149,7 +157,7 @@ def build_parser() -> argparse.ArgumentParser:
     san.add_argument(
         "--include-ai-note",
         action="store_true",
-        help="Prepend the AI bundle instruction note to stdout / output bundle.",
+        help="Prepend the note that explains the placeholders to stdout / output bundle.",
     )
     return parser
 
@@ -179,6 +187,7 @@ def _run_sanitize(args: argparse.Namespace) -> int:
     inputs, hashes = _read_inputs(args.files)
     result = sanitize_bundle(
         inputs,
+        mode=args.mode,
         mask_descriptions=not args.no_mask_descriptions,
         sensitive_words=args.sensitive_words,
     )
@@ -186,6 +195,9 @@ def _run_sanitize(args: argparse.Namespace) -> int:
         # The receipt must identify the file on disk, not its decoded text
         for sf, digest in zip(result.files, hashes):
             sf.sha256 = digest
+
+        if result.mode == "tac":
+            print("NOTE: TAC mode. Real IP addresses, hostnames and names are still in the output.", file=sys.stderr)
 
         # Warnings never contain secrets
         for warning in result.warnings:

@@ -364,6 +364,42 @@ body {
   gap: 12px;
 }
 
+.about-intro {
+  margin: 0 0 12px;
+}
+
+.about-modes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.about-mode {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--panel-alt);
+  font-size: 0.88rem;
+}
+
+.about-mode h3 {
+  margin: 0 0 6px;
+}
+
+.about-mode p {
+  margin: 0 0 6px;
+}
+
+.about-small {
+  font-size: 0.8rem;
+}
+
+.about-foot {
+  margin: 14px 0 0;
+  font-size: 0.88rem;
+}
+
 .about-label {
   font-size: 0.72rem;
   text-transform: uppercase;
@@ -561,6 +597,15 @@ button:disabled {
 
 .field-row {
   margin-top: 10px;
+}
+
+select {
+  background: var(--panel-alt);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 6px 8px;
+  font: inherit;
 }
 
 textarea,

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Network Data Sanitizer v0.3.0</title>
+  <title>Network Data Sanitizer v0.4.0</title>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
@@ -12,9 +12,9 @@
     <div class="brand">
       <div class="brand-row">
         <h1>Network Data Sanitizer</h1>
-        <span id="version-badge" class="badge version">v0.3.0</span>
+        <span id="version-badge" class="badge version">v0.4.0</span>
       </div>
-      <div class="subtitle">Offline-first · 127.0.0.1 only · Standard mode · Zero telemetry</div>
+      <div class="subtitle">Offline-first · 127.0.0.1 only · Zero telemetry</div>
     </div>
     <div class="header-actions">
       <span id="vendor-badge" class="badge">Vendor: —</span>
@@ -66,29 +66,42 @@
         <h2>About Network Data Sanitizer</h2>
         <button id="about-close-btn" class="ghost small" type="button">Close</button>
       </div>
+      <p class="about-intro">Cleans network configs and logs on your own PC before you share them.</p>
+      <div class="about-modes">
+        <div class="about-mode">
+          <h3>For AI</h3>
+          <p>Removes secrets and replaces IP addresses, hostnames and other names with consistent fake ones. Step 3 puts the real values back into the AI's answer.</p>
+          <p class="muted">Stays visible: the last number of each IPv4 address, subnet masks, VLAN IDs and the network design.</p>
+        </div>
+        <div class="about-mode">
+          <h3>For TAC</h3>
+          <p>Removes only passwords, SNMP communities, keys, certificates and your sensitive words. For a vendor support case, not for an AI.</p>
+          <p class="muted">Stays visible: real IP addresses, hostnames, usernames and descriptions.</p>
+        </div>
+      </div>
       <div class="about-grid">
         <div>
           <div class="about-label">Version</div>
-          <div id="about-version" class="about-value">v0.3.0</div>
+          <div id="about-version" class="about-value">v0.4.0</div>
+        </div>
+        <div>
+          <div class="about-label">Supported vendors</div>
+          <div class="about-value">Cisco IOS / IOS-XE<br />FortiGate<br />Extreme EXOS</div>
         </div>
         <div>
           <div class="about-label">Author</div>
           <div id="about-author" class="about-value">Deepak Kumar</div>
-          <div class="muted" style="font-size: 0.8rem;">linkedin.com/in/engdeepak</div>
+          <div class="muted about-small">linkedin.com/in/engdeepak</div>
         </div>
         <div>
-          <div class="about-label">Mode</div>
-          <div class="about-value">Standard (last IPv4 octet unchanged)</div>
-        </div>
-        <div>
-          <div class="about-label">Supported Vendors</div>
-          <div class="about-value">Cisco IOS / IOS-XE · FortiGate · Extreme EXOS</div>
+          <div class="about-label">Licence</div>
+          <div class="about-value">Apache 2.0</div>
+          <div class="muted about-small">Provided without warranty</div>
         </div>
       </div>
-      <p class="muted" style="margin: 10px 0 0;">
-        Runs strictly offline on 127.0.0.1 with zero telemetry and no external network calls.
-        Inputs and the session map stay in memory only and are wiped on exit or when you click Hard Wipe.
-        No tool can guarantee zero leaks — always review sanitized output before sharing.
+      <p class="muted about-foot">
+        <strong>Privacy:</strong> the app listens on 127.0.0.1 only and makes no outside connections. Your input and the real values stay in memory and are never saved. Hard Wipe clears them; closing the app afterwards is safest.<br />
+        <strong>Limits:</strong> no tool can guarantee zero leaks. Always read the output before you share it.
       </p>
     </section>
 
@@ -101,6 +114,13 @@
           <button class="help-btn" type="button" data-help-target="help-input" aria-expanded="false" aria-controls="help-input" title="Show help for Input">?</button>
         </div>
         <div class="controls">
+          <label class="inline">
+            Mode
+            <select id="mode-select">
+              <option value="standard" selected>For AI: hide secrets, IPs and names</option>
+              <option value="tac">For TAC: remove secrets only</option>
+            </select>
+          </label>
           <label class="inline" title="Replace interface descriptions, comments, banners, and SNMP location/contact with <DESC_001>">
             <input id="mask-descriptions" type="checkbox" checked />
             Mask Descriptions
@@ -112,8 +132,13 @@
         <strong>How Input works:</strong> Drop one or more config/syslog files, or paste text directly below.
         Files are added to the list; click × on a file to remove it.
         Vendor detection runs automatically for Cisco IOS/IOS-XE, FortiGate, and Extreme EXOS (other formats trigger a warning).
+        <em>Mode</em>: <em>For AI</em> hides secrets, addresses and names. <em>For TAC</em> removes only secrets and your sensitive words, so vendor support sees the real network.
         <em>Mask Descriptions</em> replaces free-text descriptions, comments, and SNMP location/contact strings.
         <em>Additional sensitive words</em> scrubs custom project names or internal keywords on every line.
+      </div>
+
+      <div id="tac-note" class="banner warn hidden">
+        TAC mode removes passwords, SNMP communities, keys and certificates. Real IP addresses, hostnames, usernames and descriptions stay in the output. Send it only to your vendor's support case, not to an AI.
       </div>
 
       <div id="drop-zone" class="drop-zone">
@@ -155,7 +180,7 @@
         </div>
         <div class="controls">
           <button id="hide-originals-btn" class="ghost" type="button" title="Hide raw input, sensitive words, original diff column, Change Summary, and the restored response">Hide Originals</button>
-          <button id="copy-bundle-btn" class="primary" type="button" disabled title="Copy the AI instruction note and sanitized output only">Copy Clean Bundle</button>
+          <button id="copy-bundle-btn" class="primary" type="button" disabled title="Copy a short explanatory note and the sanitized output only">Copy Clean Bundle</button>
           <button id="download-audit-btn" type="button" disabled title="Download audit_receipt.json (no real values, secrets, or filenames)">Download Audit Receipt</button>
         </div>
       </div>
@@ -294,7 +319,7 @@
   </main>
 
   <footer class="site-footer">
-    <span>Network Data Sanitizer <strong id="footer-version">v0.3.0</strong> · Created by <strong id="footer-author">Deepak Kumar</strong> · <span class="muted">linkedin.com/in/engdeepak</span></span>
+    <span>Network Data Sanitizer <strong id="footer-version">v0.4.0</strong> · Created by <strong id="footer-author">Deepak Kumar</strong> · <span class="muted">linkedin.com/in/engdeepak</span></span>
     <span class="muted">Offline-first · Zero telemetry · Human verification required</span>
   </footer>
 

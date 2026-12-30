@@ -31,6 +31,8 @@
   const rawTextarea = el("raw-input");
   const sensitiveWordsInput = el("sensitive-words");
   const maskDescToggle = el("mask-descriptions");
+  const modeSelect = el("mode-select");
+  const tacNote = el("tac-note");
   const vendorBadge = el("vendor-badge");
   const statusMsg = el("status-msg");
   const stripLeakStatus = el("strip-leak-status");
@@ -453,6 +455,21 @@
   });
   sensitiveWordsInput.addEventListener("input", inputChanged);
   maskDescToggle.addEventListener("change", inputChanged);
+
+  function showMode() {
+    const tac = modeSelect.value === "tac";
+    tacNote.classList.toggle("hidden", !tac);
+    maskDescToggle.disabled = tac; // TAC mode keeps descriptions
+  }
+  modeSelect.addEventListener("change", () => {
+    showMode();
+    inputChanged();
+  });
+
+  // The mode the result on screen was made with, whatever the selector says now
+  function isTacResult() {
+    return Boolean(lastSanitize) && lastSanitize.mode === "tac";
+  }
   rawTextarea.addEventListener("keydown", (event) => {
     if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
       event.preventDefault();
@@ -765,7 +782,9 @@
       leakBanner.className = "banner warn";
       setStripLeak("idle", "Leak Check: Out of date");
     } else if (lastSanitize.leak_check.passed) {
-      leakBanner.textContent = "Leak check PASSED (0 findings). Human verification is still required.";
+      leakBanner.textContent = isTacResult()
+        ? "Secret check PASSED (0 findings). Real IP addresses and names are still in this output: for vendor TAC only. Human verification is still required."
+        : "Leak check PASSED (0 findings). Human verification is still required.";
       leakBanner.className = "banner ok";
       setStripLeak("ok", "Leak Check: Passed (0)");
     } else if (pending > 0) {
@@ -858,7 +877,7 @@
     const changes = (data.change_summary || []).filter((c) => !String(c.change_type).endsWith("_line"));
     const secretCount = changes.filter((c) => String(c.change_type || "").startsWith("secret")).length;
     resultSummary.textContent = [
-      `${countOf(changes.length - secretCount, "identifier")} masked`,
+      data.mode === "tac" ? "TAC mode: real IPs and names kept" : `${countOf(changes.length - secretCount, "identifier")} masked`,
       `${countOf(secretCount, "secret")} removed`,
       countOf((data.files || []).length, "file"),
     ].join(" · ");
@@ -1117,6 +1136,7 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           files: filesPayload,
+          mode: modeSelect.value,
           mask_descriptions: maskDescToggle.checked,
           sensitive_words: sensitiveWords,
         }),
@@ -1131,6 +1151,7 @@
         return;
       }
 
+      const wasTac = isTacResult();
       lastSanitize = data;
       sanitizedRevision = revision;
       hasActiveSession = true;
@@ -1159,7 +1180,12 @@
       renderResultSummary(data);
       renderViewer();
       renderChangeSummary(data.change_summary, data.unchanged);
-      rehydrateBtn.disabled = false;
+      rehydrateBtn.disabled = isTacResult();
+      if (wasTac || isTacResult()) clearRestored();
+      if (isTacResult()) {
+        rehydrateDisclaimer.textContent = "Not needed in TAC mode: the output already has your real names and addresses.";
+        rehydrateDisclaimer.classList.remove("hidden");
+      }
       updateStepNav();
       if (isStale()) setStatus("Input changed, sanitize again", "warn");
       else {
@@ -1278,6 +1304,18 @@
     });
   }
 
+  // A restored answer belongs to one run only
+  function clearRestored() {
+    lastRestoredValues = [];
+    rehydratedOutput.textContent = "";
+    rehydrateWarnings.textContent = "";
+    suggestionsBox.textContent = "";
+    restoredCountBadge.textContent = "Restored Identifiers: 0";
+    rehydrateDisclaimer.textContent = "";
+    rehydrateDisclaimer.classList.add("hidden");
+    copyRehydratedBtn.disabled = true;
+  }
+
   rehydrateBtn.addEventListener("click", async () => {
     if (!hasActiveSession) return;
     const wipes = wipeCount;
@@ -1363,6 +1401,8 @@
     viewerSearchInput.value = "";
     summaryFilterInput.value = "";
     restorableOnlyToggle.checked = false;
+    modeSelect.value = "standard";
+    showMode();
     rawTextarea.readOnly = false;
     shownRows = [];
     renderViewer();
@@ -1398,6 +1438,7 @@
   });
 
   // Initial state
+  showMode(); // the browser may bring back an earlier choice after a reload
   applyHideOriginals();
   updateLeakStatus();
   updateStepNav();

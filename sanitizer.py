@@ -25,7 +25,7 @@ from functools import lru_cache
 from itertools import accumulate
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
-TOOL_VERSION = "0.3.0"
+TOOL_VERSION = "0.4.0"
 
 AI_BUNDLE_NOTE = (
     "NOTE FOR AI: This configuration bundle has been deterministically sanitized "
@@ -36,6 +36,18 @@ AI_BUNDLE_NOTE = (
     "UNCOMPARABLE (<SECRET_UNCOMPARABLE_NNN>). Default SNMP communities were "
     "replaced with <DEFAULT_COMMUNITY_REMOVED>."
 )
+
+TAC_BUNDLE_NOTE = (
+    "NOTE: Passwords, SNMP communities, keys and certificates were removed from this "
+    "text before sharing. All other values (IP addresses, hostnames, names, descriptions) "
+    "are real and unchanged. The same <SECRET_REMOVED_NNN> number means the same original "
+    "value; <SECRET_UNCOMPARABLE_NNN> values were hashed or encrypted and cannot be "
+    "compared. Default SNMP communities were replaced with <DEFAULT_COMMUNITY_REMOVED>."
+)
+
+# "standard" replaces secrets and identifiers (for an AI). "tac" removes secrets only and
+# leaves every real address and name in place (for a vendor support case).
+MODES = ("standard", "tac")
 
 AI_ANSWER_DISCLAIMER = (
     "DISCLAIMER: AI-generated answers are suggestions only. Always verify "
@@ -301,6 +313,7 @@ class SanitizationResult:
     warnings: List[str]
     leak_check: LeakCheckResult
     ai_note: str = AI_BUNDLE_NOTE
+    mode: str = "standard"
 
 
 class SessionMap:
@@ -2293,11 +2306,15 @@ def sanitize_bundle(
     mask_descriptions: bool = True,
     sensitive_words: Optional[Sequence[str]] = None,
     session_map: Optional[SessionMap] = None,
+    mode: str = "standard",
 ) -> SanitizationResult:
     """Sanitize one or more `(file_label, text)` inputs using a single session map.
 
     Neutral labels (`file_1`, `file_2`, ...) are assigned in order if needed.
+    Mode "tac" removes secrets and sensitive words only; `mask_descriptions` is ignored.
     """
+    if mode not in MODES:
+        raise ValueError(f"Unknown mode. Use one of: {', '.join(MODES)}.")
     smap = session_map if session_map is not None else SessionMap()
     smap.set_existing_inputs([text for _, text in inputs])
     run = _Run(smap, mask_descriptions)
@@ -2322,17 +2339,18 @@ def sanitize_bundle(
         _pass1_secrets(run, f, word_res, raw_words)
     _pass2_propagate_secrets(run, files)
 
-    _collect_prefixes(run, files)
-    if mask_descriptions:
+    if mode == "standard":
+        _collect_prefixes(run, files)
+        if mask_descriptions:
+            for f in files:
+                _pass3a_descriptions(run, f)
+            _pass3b_description_copies(run, files)
         for f in files:
-            _pass3a_descriptions(run, f)
-        _pass3b_description_copies(run, files)
-    for f in files:
-        _pass3c_names(run, f)
-    _pass3d_propagate_names(run, files)
-    for f in files:
-        _pass3e_fqdns(run, f)
-    _pass4_network_values(run, files)
+            _pass3c_names(run, f)
+        _pass3d_propagate_names(run, files)
+        for f in files:
+            _pass3e_fqdns(run, f)
+        _pass4_network_values(run, files)
     if smap.public_overflowed:
         run.warnings.append("More than 515 public /24 networks: the extra ones were mapped into 240.0.0.0/4.")
 
@@ -2357,7 +2375,8 @@ def sanitize_bundle(
         unchanged=run.unchanged,
         warnings=run.warnings,
         leak_check=leak_result,
-        ai_note=AI_BUNDLE_NOTE,
+        ai_note=TAC_BUNDLE_NOTE if mode == "tac" else AI_BUNDLE_NOTE,
+        mode=mode,
     )
 
 
@@ -2368,6 +2387,7 @@ def sanitize_text(
     mask_descriptions: bool = True,
     sensitive_words: Optional[Sequence[str]] = None,
     session_map: Optional[SessionMap] = None,
+    mode: str = "standard",
 ) -> SanitizationResult:
     """Convenience wrapper to sanitize a single text snippet."""
     return sanitize_bundle(
@@ -2375,6 +2395,7 @@ def sanitize_text(
         mask_descriptions=mask_descriptions,
         sensitive_words=sensitive_words,
         session_map=session_map,
+        mode=mode,
     )
 
 
@@ -2456,6 +2477,7 @@ def build_audit_receipt(
     return {
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "tool_version": TOOL_VERSION,
+        "mode": result.mode,
         "inputs": inputs_meta,
         "counts_by_type": dict(sorted(counts_by_type.items())),
         "changed_line_numbers": {

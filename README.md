@@ -1,6 +1,6 @@
 # Network Data Sanitizer
 
-**Beta (v0.3.0).** Ask an AI about your network configs without pasting the real values.
+**Beta (v0.4.0).** Ask an AI about your network configs without pasting the real values.
 
 This tool runs on your own PC. It replaces sensitive values in configs, show outputs and logs with consistent fake ones, lets you check the result, then restores your real values in the AI's answer.
 
@@ -26,6 +26,7 @@ The fake addresses are different in every session. Subnet relationships are kept
 - Restores real values in the AI's answer, and warns about names and addresses the AI made up
 - Audit receipt with counts and file hashes, but no real values
 - Web page and command line
+- TAC mode for vendor support cases: removes only the secrets and keeps real addresses and names (do not paste that output into an AI)
 - Listens on `127.0.0.1` only
 
 ## Supported vendors

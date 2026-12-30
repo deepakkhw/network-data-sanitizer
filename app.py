@@ -105,13 +105,13 @@ class LocalSessionStore:
         if not isinstance(sensitive_words, list):
             raise ValueError("'sensitive_words' must be a list of strings.")
 
-        # Reset previous overrides on new sanitization run
-        self.overrides = []
         result = sanitize_bundle(
             inputs,
+            mode=str(payload.get("mode", "standard")),
             mask_descriptions=mask_descriptions,
             sensitive_words=[str(w) for w in sensitive_words],
         )
+        self.overrides = []  # they belonged to the previous run
         self.session_map = result.session_map
         self.last_result = result
 
@@ -128,6 +128,7 @@ class LocalSessionStore:
                 }
                 for sf in result.files
             ],
+            "mode": result.mode,
             "ai_note": result.ai_note,
             "warnings": result.warnings,
             "leak_check": {
@@ -144,6 +145,8 @@ class LocalSessionStore:
     def rehydrate(self, payload: Dict[str, Any]) -> Dict[str, Any]:
         if self.session_map is None:
             raise RuntimeError("No active session map. Run /sanitize first.")
+        if self.last_result is not None and self.last_result.mode == "tac":
+            raise RuntimeError("Nothing to restore: TAC mode keeps the real names and addresses.")
         text = str(payload.get("text", ""))
         include_disclaimer = bool(payload.get("include_disclaimer", True))
         reh = rehydrate_text(

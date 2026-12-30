@@ -37,6 +37,14 @@ class TestPlainNames(unittest.TestCase):
         self.assertIn("(${f.vendor})", JS[start : JS.index(";", start)])
 
 
+class TestVersion(unittest.TestCase):
+    def test_every_file_shows_the_engine_version(self) -> None:
+        for name in ("templates/index.html", "README.md", "USER_GUIDE.md", ".github/ISSUE_TEMPLATE/bug_report.yml"):
+            text = (ROOT / name).read_text(encoding="utf-8")
+            found = set(re.findall(r"(?:\bv|[Vv]ersion )(\d+\.\d+\.\d+)", text))
+            self.assertEqual(found, {sanitizer.TOOL_VERSION}, name)
+
+
 class TestTidyPage(unittest.TestCase):
     def test_one_copy_button_and_no_cards(self) -> None:
         self.assertIn('id="copy-bundle-btn"', HTML)
