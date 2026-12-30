@@ -24,13 +24,15 @@ class TestPlainNames(unittest.TestCase):
         found |= set(re.findall(r'\bkind = "(\w+)"', ENGINE))
         found |= set(sanitizer._NAME_CATEGORIES)
         found |= {name for name, *_ in sanitizer._SUSPICIOUS_PATTERNS + sanitizer._SUSPICIOUS_ANY}
-        found |= {"possible_name_remaining", "unclosed_banner"}
+        found |= {"possible_name_remaining", "unclosed_banner", "random_value", "unsupported_vendor"}
         found = {t for t in found if not t.endswith("_line")}  # shown as "... (continued)"
         self.assertGreater(len(found), 50)  # the search above still finds them
         self.assertEqual(found - js_names("TYPE_NAMES"), set())
 
     def test_every_vendor_has_a_plain_name(self) -> None:
-        self.assertEqual(js_names("VENDOR_NAMES"), {"cisco_ios", "fortigate", "exos", "unknown"})
+        self.assertEqual(js_names("VENDOR_NAMES"), {*sanitizer.SUPPORTED_VENDORS, *sanitizer.UNSUPPORTED_VENDORS})
+        listed = re.search(r"const SUPPORTED_VENDORS = \[(.*?)\]", JS).group(1)
+        self.assertEqual(tuple(re.findall(r"\w+", listed)), sanitizer.SUPPORTED_VENDORS)
 
     def test_copied_bundle_keeps_the_internal_vendor_name(self) -> None:
         start = JS.index("lastSanitizedText = data.files")

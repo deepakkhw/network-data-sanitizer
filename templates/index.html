@@ -42,6 +42,10 @@
   </div>
 
   <main class="container">
+    <div id="key-note" class="banner danger hidden">
+      This page has no valid access key, so it cannot clean anything. Open the full link shown in the app's window. The key changes each time you start the app.
+    </div>
+
     <!-- 3-Step Navigation with active / completed states -->
     <nav class="step-nav" aria-label="Workflow steps">
       <a id="nav-step-1" class="step-item active" href="#step-1">
@@ -131,7 +135,7 @@
       <div id="help-input" class="help-box hidden">
         <strong>How Input works:</strong> Drop one or more config/syslog files, or paste text directly below.
         Files are added to the list; click × on a file to remove it.
-        Vendor detection runs automatically for Cisco IOS/IOS-XE, FortiGate, and Extreme EXOS (other formats trigger a warning).
+        Vendor detection runs automatically for Cisco IOS/IOS-XE, FortiGate, and Extreme EXOS (other vendors are blocked until you accept the risk).
         <em>Mode</em>: <em>For AI</em> hides secrets, addresses and names. <em>For TAC</em> removes only secrets and your sensitive words, so vendor support sees the real network.
         <em>Mask Descriptions</em> replaces free-text descriptions, comments, and SNMP location/contact strings.
         <em>Additional sensitive words</em> scrubs custom project names or internal keywords on every line.

@@ -24,7 +24,7 @@ Every time:
 python app.py
 ```
 
-The window prints nothing and stays open; that is normal. Open <http://127.0.0.1:8000> in your browser. To stop the app, press **Ctrl+C** in the PowerShell window.
+The window shows a link that starts with `http://127.0.0.1:8000/#key=` and stays open; that is normal. Copy the full link into your browser. It holds an access key that is new at each start, so that other people signed in to the same computer cannot use your session. Do not share the link or save it as a bookmark. To stop the app, press **Ctrl+C** in the PowerShell window.
 
 ## Use it
 
@@ -37,6 +37,7 @@ The window prints nothing and stays open; that is normal. Open <http://127.0.0.1
 ### 2. Check, then copy
 1. Read the message at the top:
    - **PASSED:** the tool found nothing left over. You still need to look.
+   - **BLOCKED, vendor not supported:** the tool has no rules for this vendor, so passwords may remain that nothing points at. Read the whole output. Tick **I read it and accept the risk** only if every line is safe.
    - **BLOCKED:** some lines may still hold a secret. Click **Show line** for each one. If it is a real secret or name, add it to the sensitive words and sanitize again. Tick **Override** only if the line is safe, because it is exported exactly as shown.
 2. Read through the sanitized text. **Side-by-Side** compares it with the original. Search for the customer's name, site names and people's names.
 3. Click **Copy Clean Bundle** and paste it into the AI. It includes a short note telling the AI how to read the fake values.
@@ -97,9 +98,10 @@ The same secret always gets the same number within a run, so the AI can still sp
 - **Names in ordinary text.** In a log line such as `Call Jane Smith at Plum Bank Leeds`, nothing is masked unless you list the words.
 - **Names in commands the tool does not know.** The same applies: list the words.
 - **Phone numbers, ticket numbers and street addresses** outside descriptions and banners.
+- **A password that is an ordinary word**, in a command the tool does not know. Long random-looking values are flagged even there, but at least 1 in 4 random values of 16 characters, and most shorter ones, are missed.
 - **Everything in a description**, apart from addresses and names it already knows, if you untick Mask Descriptions.
 
-**Other vendors are not supported.** You get a warning, but hostnames, usernames and even passwords can remain without being flagged. Do not share that output.
+**Other vendors are not supported.** Cisco NX-OS, ASA/FTD, IOS XR, Juniper Junos and text the tool does not recognise are blocked until you accept the risk, because hostnames, usernames and even passwords can remain without being flagged. Systems that copy the Cisco IOS command style, such as Arista EOS, can be taken for Cisco IOS and are not blocked: check the vendor name at the top of the page.
 
 **On your PC**
 - Windows clipboard history (**Win+V**) may keep configs you copied. Clear it, or turn it off.
@@ -125,6 +127,7 @@ python cli.py sanitize router1.cfg switch1.cfg --out-dir sanitized_out --receipt
 - For TAC mode, add `--mode tac`.
 - The results are `file_1.txt`, `file_2.txt` and so on, in the order you listed the files.
 - If lines are flagged, no sanitized text is written. Check them in your original file. To accept a safe line, run the command again with `--override file_1:42` added.
+- `--override file_1:0` accepts the risk of a whole file from an unsupported vendor. The receipt records it.
 - To see every option, run `python cli.py sanitize --help`.
 
 ## If something goes wrong
@@ -134,6 +137,7 @@ python cli.py sanitize router1.cfg switch1.cfg --out-dir sanitized_out --receipt
 | `python` is not recognized | Install Python 3.12 and tick "Add python.exe to PATH" |
 | `No module named ...` | Run the first-time step again |
 | "error while attempting to bind on address" (port 8000) | The app is probably already running in another window. Stop that one with **Ctrl+C**, then start again |
+| "This page has no valid access key" | Open the full link from the PowerShell window. After a restart, use the new link |
 | "Input changed: the result below is out of date" | Click **Sanitize Configuration** again |
 | "Local server error" | Check that the PowerShell window is still running the app |
 | Page says "Preview only" | The input is over 1 MB. All of it is still sanitized. To change it, edit the file and add it again |

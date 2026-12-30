@@ -25,6 +25,17 @@
 
   const el = (id) => document.getElementById(id);
 
+  // The app's window prints a link with a new key at each start. The part after "#" never leaves the browser
+  // by itself; the key is sent only in this header, and only to the app.
+  const accessKey = new URLSearchParams(window.location.hash.slice(1)).get("key") || "";
+  async function callApp(path, options = {}) {
+    const resp = await fetch(path, { ...options, headers: { ...(options.headers || {}), "X-Access-Key": accessKey } });
+    if (resp.status === 403) el("key-note").classList.remove("hidden");
+    return resp;
+  }
+  // A new link opened in the same tab changes only the part after "#", which does not reload the page
+  window.addEventListener("hashchange", () => window.location.reload());
+
   const dropZone = el("drop-zone");
   const fileInput = el("file-input");
   const filePills = el("file-pills");
@@ -108,8 +119,13 @@
     cisco_ios: "Cisco IOS",
     fortigate: "FortiGate",
     exos: "Extreme EXOS",
+    cisco_nxos: "Cisco NX-OS (not supported)",
+    cisco_asa: "Cisco ASA/FTD (not supported)",
+    cisco_iosxr: "Cisco IOS XR (not supported)",
+    junos: "Juniper Junos (not supported)",
     unknown: "Not recognized",
   };
+  const SUPPORTED_VENDORS = ["cisco_ios", "fortigate", "exos"];
 
   const TYPE_NAMES = {
     // Secrets
@@ -181,9 +197,11 @@
     password_keyword: "Possible password",
     possible_name_remaining: "Possible original name still there",
     private_key_header: "Possible private key",
+    random_value: "Long random-looking value",
     secret_keyword: "Possible secret",
     secret_leak: "Removed secret still there",
     unclosed_banner: "Banner has no end",
+    unsupported_vendor: "Vendor not supported, secrets may remain",
   };
 
   function typeName(type) {
@@ -281,7 +299,7 @@
   });
 
   // Sync version from /info
-  fetch("/info")
+  callApp("/info")
     .then((r) => (r.ok ? r.json() : null))
     .then((info) => {
       if (info && info.tool_version) {
@@ -789,12 +807,12 @@
       setStripLeak("ok", "Leak Check: Passed (0)");
     } else if (pending > 0) {
       leakBanner.textContent =
-        `Leak check BLOCKED: ${pending} of ${total} flagged line(s) still need review. Copy and export stay locked until each one is overridden or fixed.`;
+        `Leak check BLOCKED: ${pending} of ${total} flagged item(s) still need review. Copy and export stay locked until each one is overridden or fixed.`;
       leakBanner.className = "banner danger";
       setStripLeak("danger", `Leak Check: Blocked (${pending} of ${total})`);
     } else {
       leakBanner.textContent =
-        `Export unlocked by override: you accepted all ${total} flagged line(s). They are exported as shown in the viewer, and listed in the receipt when you download it.`;
+        `Export unlocked by override: you accepted all ${total} flagged item(s). They are exported as shown in the viewer, and listed in the receipt when you download it.`;
       leakBanner.className = "banner warn";
       setStripLeak("idle", `Leak Check: Overridden (${total})`);
     }
@@ -826,14 +844,16 @@
 
       const txt = document.createElement("span");
       txt.className = "finding-text";
-      txt.textContent = `${f.file_label} line ${f.line_number}: ${reasonText(f)}`;
+      const wholeFile = f.line_number === 0; // the finding is about the file, not about one line
+      const place = wholeFile ? `${f.file_label} (whole file)` : `${f.file_label} line ${f.line_number}`;
+      txt.textContent = `${place}: ${reasonText(f)}`;
       txt.title = f.details.join(" ");
 
       const showBtn = document.createElement("button");
       showBtn.type = "button";
       showBtn.className = "small";
       showBtn.textContent = "Show line";
-      showBtn.setAttribute("aria-label", `Show ${f.file_label} line ${f.line_number} in the viewer`);
+      showBtn.setAttribute("aria-label", `Show ${place} in the viewer`);
       showBtn.addEventListener("click", () => showLine(key));
 
       const label = document.createElement("label");
@@ -841,7 +861,7 @@
       const cb = document.createElement("input");
       cb.type = "checkbox";
       cb.checked = overriddenLines.has(key);
-      cb.setAttribute("aria-label", `Override ${f.file_label} line ${f.line_number}`);
+      cb.setAttribute("aria-label", `Override ${place}`);
       cb.addEventListener("change", () => {
         if (cb.checked) overriddenLines.add(key);
         else overriddenLines.delete(key);
@@ -849,10 +869,10 @@
         updateLeakStatus();
       });
       label.appendChild(cb);
-      label.appendChild(document.createTextNode(" Override"));
+      label.appendChild(document.createTextNode(wholeFile ? " I read it and accept the risk" : " Override"));
 
       row.appendChild(txt);
-      row.appendChild(showBtn);
+      if (!wholeFile) row.appendChild(showBtn);
       row.appendChild(label);
       findingsBox.appendChild(row);
     });
@@ -889,7 +909,7 @@
     reviewStatusCells = new Map();
     const rows = flaggedLines().map((f) => ({
       key: lineKey(f),
-      cols: [f.file_label, String(f.line_number), reasonText(f), "Flagged by the leak check, not fully masked"],
+      cols: [f.file_label, f.line_number === 0 ? "Whole file" : String(f.line_number), reasonText(f), "Flagged by the leak check, not fully masked"],
     }));
     (changes || [])
       .filter((ch) => ch.needs_review)
@@ -1131,7 +1151,7 @@
     sanitizeBtn.disabled = true;
     setStatus("Sanitizing...", "");
     try {
-      const resp = await fetch("/sanitize", {
+      const resp = await callApp("/sanitize", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1173,7 +1193,7 @@
 
       const vendors = Array.from(new Set(data.files.map((f) => f.vendor)));
       vendorBadge.textContent = `Vendor: ${vendors.map(vendorName).join(", ")}`;
-      vendorBadge.className = vendors.includes("unknown") ? "badge warn" : "badge ok";
+      vendorBadge.className = vendors.every((v) => SUPPORTED_VENDORS.includes(v)) ? "badge ok" : "badge warn";
 
       renderFindings();
       renderWarnings(data.warnings);
@@ -1222,7 +1242,7 @@
         finding_type: f.finding_type,
       }));
     try {
-      const resp = await fetch("/audit", {
+      const resp = await callApp("/audit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ overrides }),
@@ -1322,7 +1342,7 @@
     rehydrateWarnings.textContent = "";
     suggestionsBox.textContent = "";
     try {
-      const resp = await fetch("/rehydrate", {
+      const resp = await callApp("/rehydrate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1372,7 +1392,7 @@
 
   async function wipeServer() {
     try {
-      return (await fetch("/wipe", { method: "POST" })).ok;
+      return (await callApp("/wipe", { method: "POST" })).ok;
     } catch (_err) {
       return false;
     }

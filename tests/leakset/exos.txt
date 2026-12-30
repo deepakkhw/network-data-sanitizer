@@ -1,0 +1,465 @@
+## Extreme EXOS. All values are invented.
+## --- Secrets ---
+@before
+create account admin kettle {{}}
+create account user kettle {{}}
+create account admin kettle encrypted {{$5$plum12$8kQzR1xY5vN3wT7uJ2mLbKp4Hs6Df9Ga0Ze3Xc}}
+create account admin "jane kettle" encrypted "{{$5$plum12$8kQzR1xY5vN3wT7uJ2mLbKp4Hs6Df9Ga0Ze3Xc}}"
+create account lawful-intercept kettle {{}}
+configure account admin password {{}}
+configure account admin {{}}
+configure account admin encrypted {{$5$plum12$8kQzR1xY5vN3wT7uJ2mLbKp4Hs6Df9Ga0Ze3Xc}}
+configure account admin encrypted "{{$5$plum12$8kQzR1xY5vN3wT7uJ2mLbKp4Hs6Df9Ga0Ze3Xc}}"
+configure account all password {{}}
+configure failsafe-account {{}}
+configure snmp add community readonly {{}}
+configure snmp add community readwrite {{}}
+configure snmp add community readonly encrypted {{k3ttl3plumtart}}
+configure snmp add community readwrite encrypted "{{k3ttl3plumtart}}"
+configure snmp delete community readonly {{}}
+configure snmpv3 add community {{}} name {{}} user v1v2c_ro
+configure snmpv3 add community encrypted "{{k3ttl3plumtart}}" encrypted name "{{k3ttl3plumtart}}" user "v1v2c_rw"
+configure snmpv3 add community hex {{6b:65:74:74:6c:65:37:37}} name hex {{6b:65:74:74:6c:65:37:37}} user v1v2c_ro
+configure snmpv3 add user kettle authentication md5 {{}}
+configure snmpv3 add user kettle authentication sha {{}} privacy {{}}
+configure snmpv3 add user kettle authentication sha {{}} privacy aes 128 {{}}
+configure snmpv3 add user kettle authentication sha256 {{}} privacy aes 256 {{}}
+configure snmpv3 add user "kettle" engine-id 80:00:07:7c:03 authentication md5 localized-key {{23:24:25:26:27:28:29:2a:2b:2c:2d:2e:2f:30:31:32}} privacy localized-key {{33:34:35:36:37:38:39:3a:3b:3c:3d:3e:3f:40:41:42}}
+configure snmpv3 add user "kettle" authentication md5 auth-encrypted localized-key {{23:24:25:26:27:28:29:2a:2b:2c:2d:2e:2f:30:31:32}} privacy privacy-encrypted localized-key {{33:34:35:36:37:38:39:3a:3b:3c:3d:3e:3f:40:41:42}}
+configure snmpv3 add user kettle authentication sha hex {{0123456789abcdef0123456789abcdef01234567}}
+configure radius mgmt-access primary shared-secret {{}}
+configure radius mgmt-access secondary shared-secret {{}}
+configure radius netlogin primary shared-secret encrypted "{{k3ttl3plumtart}}"
+configure radius 1 shared-secret {{}}
+configure radius-accounting mgmt-access primary shared-secret {{}}
+configure radius-accounting netlogin primary shared-secret encrypted {{k3ttl3plumtart}}
+configure radius dynamic-authorization 1 server 10.1.1.9 client-ip 10.1.1.1 vr VR-Default shared-secret {{}}
+configure tacacs primary shared-secret {{}}
+configure tacacs secondary shared-secret encrypted "{{k3ttl3plumtart}}"
+configure tacacs-accounting primary shared-secret {{}}
+configure netlogin local-user kettle {{}}
+configure netlogin local-user kettle encrypted "{{k3ttl3plumtart}}"
+create netlogin local-user kettle {{}} vlan-vsa untagged Default
+create netlogin local-user "kettle" encrypted "{{k3ttl3plumtart}}"
+configure netlogin add mac-list 00:11:22:33:44:55 {{}}
+configure netlogin add mac-list 00:11:22:33:44:55 48 {{}}
+configure netlogin add mac-list 00:11:22:33:44:55 48 encrypted "{{k3ttl3plumtart}}"
+configure netlogin add mac-list default {{}}
+configure bgp neighbor 10.1.1.9 password {{}}
+configure bgp neighbor 10.1.1.9 password encrypted "{{k3ttl3plumtart}}"
+configure bgp peer-group PG1 password {{}}
+configure bgp peer-group PG1 password encrypted {{k3ttl3plumtart}}
+configure ospf vlan Default authentication simple-password {{}}
+configure ospf vlan Default authentication encrypted simple-password "{{k3ttl3plumtart}}"
+configure ospf vlan Default authentication md5 1 {{}}
+configure ospf vlan Default authentication encrypted md5 1 "{{k3ttl3plumtart}}"
+configure ospf area 0.0.0.0 authentication md5 1 {{}}
+configure ospf virtual-link 10.1.1.9 0.0.0.1 authentication simple-password {{}}
+configure rip vlan Default authentication simple-password {{}}
+configure vrrp vlan Default vrid 1 authentication simple-password {{}}
+configure isis area a1 area-password simple {{}}
+configure isis area a1 area-password simple {{}} authenticate-snp tx-only
+configure isis area a1 area-password encrypted simple "{{k3ttl3plumtart}}"
+configure isis area a1 area-password hmac-md5 {{}}
+configure isis area a1 area-password encrypted hmac-md5 "{{k3ttl3plumtart}}"
+configure isis area a1 domain-password simple {{}}
+configure isis area a1 domain-password encrypted simple "{{k3ttl3plumtart}}"
+configure isis circuit password vlan Default simple {{}}
+configure isis circuit password vlan Default simple {{}} level 1
+configure isis hello-password vlan Default hmac-md5 {{}}
+configure ntp key 1 md5 {{}}
+configure ntp key 1 md5 encrypted "{{k3ttl3plumtart}}"
+create ntp key 1 md5 {{}}
+create ntp key 1 md5 encrypted {{k3ttl3plumtart}}
+configure sntp-client primary 10.1.1.9 ;; create ntp key 5 sha256 {{}}
+configure msdp peer 10.1.1.9 password {{}}
+configure msdp peer 10.1.1.9 password encrypted {{k3ttl3plumtart}}
+configure ldap domain plum bind-user svc {{}}
+configure ldap domain plum bind-user svc encrypted "{{k3ttl3plumtart}}"
+configure macsec connectivity-association CA1 pre-shared-key ckn 11aa cak {{0123456789abcdef0123456789abcdef}}
+configure macsec connectivity-association CA1 pre-shared-key ckn 11aa cak encrypted "{{k3ttl3plumtart}}"
+create macsec connectivity-association CA1 pre-shared-key ckn 11aa cak {{0123456789abcdef0123456789abcdef}}
+configure ssl privkey passphrase {{}}
+configure ssl certificate privkeylen 2048 country AE organization x common-name y ;; configure ssl csr privkeylen 2048 country AE organization x common-name y ;; download ssl 10.1.1.9 privkey x ;; configure ssl privkey encrypted passphrase {{}}
+configure cloud-connector shared-secret {{}}
+create xml-notification target T1 url http://joe:{{}}@10.1.1.9/hook
+configure xml-notification target T1 encrypted-auth {{a3R0bDM6cGx1bQ==}}
+configure telemetry x ;; configure sharing health-check member-port 1:1 add tcp-tracking 10.1.1.9 ;; configure process webhook url https://hooks.plum.example/services/T0PLUM/B0KETTLE/{{}}
+configure upm x ;; create upm profile P1 ;; configure account admin password {{}}
+configure ssh2 key pregenerated {{0123456789abcdef0123456789abcdef0123456789abcdef}}
+create sshd2 user-key KEY1 {{AAAAB3NzaC1yc2EAAAADAQABAAABgQDKettle}}
+configure eaps ED1 shared-key {{}}
+configure identity-management x ;; configure identity-management kerberos snooping server 10.1.1.9 ;; configure ldap domain d1 bind-user svc {{}}
+download image https://joe:{{}}@10.1.1.9/x.xos
+upload configuration sftp://joe:{{}}@10.1.1.9/x.cfg
+tftp put 10.1.1.9 x ;; snmpwalk -v2c -c {{}} 10.1.1.9 sysName
+curl -H "Authorization: Basic {{a2V0dGxlOmtldHRsZTc3}}" https://10.1.1.9/jsonrpc
+password = {{}}
+create log message "password={{}}"
+## --- Names ---
+@before
+configure snmp sysName [[PLUM-X1]]
+configure snmp sysName "[[PLUM-X1]]"
+configure snmp sysLocation "[[Plum House Leeds]]"
+configure snmp sysContact "[[jane@plumtart.example]]"
+configure snmp sysContact "[[Jane Kettle]]"
+create vlan "[[PlumStaff]]"
+create vlan [[PlumStaff]] tag 20
+create vlan "[[PlumStaff]]" tag 20 description "[[Plum staff floor 4]]"
+configure vlan [[PlumStaff]] add ports 1:1-4 tagged
+configure vlan [[PlumStaff]] ipaddress 10.1.2.1 255.255.255.0
+configure vlan [[PlumStaff]] description "[[Plum staff floor 4]]"
+configure ports 1:1 display-string "[[To-Plum-Leeds]]"
+configure ports 1:1 display-string [[Plum77Uplink]]
+configure ports 1:1 description-string "[[Uplink to Plum Leeds]]"
+create vr "[[PLUM-VR]]"
+configure vr [[PLUM-VR]] add ports 1:5
+create virtual-router "[[PLUM-VR]]"
+configure account [[jkettle]] encrypted "{{$5$plum12$8kQzR1xY5vN3wT7uJ2mLbKp4Hs6Df9Ga0Ze3Xc}}"
+create account admin [[jkettle]] {{}}
+configure netlogin local-user [[jkettle]] {{}}
+configure access-list [[PLUM-ACL]] any ingress
+configure access-list [[PLUM-ACL]] vlan "Default" ingress
+edit policy [[PLUM-POL]]
+configure bgp neighbor 10.1.1.9 route-policy in [[PLUM-POL]]
+configure bgp export static export-policy [[PLUM-POL]]
+create bgp peer-group [[PLUM-PG]]
+create stpd [[PLUMSTP]]
+configure stpd [[PLUMSTP]] mode dot1w
+create eaps [[PLUM-EAPS]]
+create mlag peer "[[PLUM-PEER]]"
+configure mlag peer "[[PLUM-PEER]]" ipaddress 10.1.1.9 vr VR-Default
+create isis area [[PLUM-AREA]]
+create upm profile [[PLUM-UPM]]
+create ldap domain "[[plumtart.example]]" default
+configure ldap domain "[[plumtart.example]]" base-dn "[[plumtart.example]]"
+configure dns-client add domain-suffix [[plumtart.example]]
+configure dns-client add name-server 10.1.1.9 vr VR-Default ;; configure dns-client add domain-suffix [[plumtart.example]]
+configure snmpv3 add user "[[kettlemon]]" authentication md5 {{}}
+configure snmpv3 add group "[[PLUMGRP]]" user "[[kettlemon]]" sec-model usm
+configure snmpv3 add target-addr "[[PLUMTGT]]" param "[[PLUMPARAM]]" ipaddress 10.1.1.9
+create log target syslog 10.1.1.9:514 vr VR-Default local7 ;; create log filter [[PLUMFILTER]]
+configure ssl certificate privkeylen 2048 country AE organization "[[Plum Bank Leeds]]" common-name "[[plumtart.example]]"
+configure ssl certificate privkeylen 2048 country AE organization [[PlumBank]] common-name [[PLUM-X1]]
+create meter [[PLUM-METER]]
+create tunnel [[PLUM-GRE]] gre destination 10.1.1.9 source 10.1.1.1
+configure banner before-login ;; [[Plum Bank Leeds. Call Jane Kettle.]]
+configure bgp neighbor 10.1.1.9 description "[[Plum Leeds circuit 77]]"
+create private-vlan "[[PLUM-PV]]"
+create vman [[PLUM-VMAN]]
+Dec 30 12:01:01 [[PLUM-X1]] AAA: Login passed for user [[jkettle]] through ssh (10.1.1.9)
+<142>Dec 30 12:01:01 [[PLUM-X1]] vlan: Port 1:1 link up at 1 Gbps speed and full-duplex
+2026-12-30T12:01:01.123Z [[PLUM-X1]] AAA: Login passed for user [[jkettle]] through ssh (10.1.1.9)
+[[PLUM-X1]].1 # show vlan
+* [[PLUM-X1]].2 # show configuration
+SysName:          [[PLUM-X1]]
+System Serial Number:  [[1234Y-56789]]
+Switch     : 800123-00-01 [[1234Y-56789]] Rev 1.0 BootROM: 1.0.1.8    IMG: 31.7.1.4
+## --- Normal lines ---
+@before
+# ;; # Module devmgr configuration. ;; #
+# Module vlan configuration.
+# Module ospf configuration.
+configure snmp sysName x ;; configure timezone name GST 240 noautodst
+configure sntp-client update-interval 3600
+enable sntp-client
+configure sntp-client primary 10.1.1.9 vr VR-Default
+configure sys-recovery-level switch reset
+configure cli max-sessions 8
+configure cli password prompting-only on
+configure cli password prompting-only off
+configure account all password-policy min-length 12
+configure account all password-policy lockout-on-login-failures on
+configure account all password-policy char-validation all-char-groups
+configure account all password-policy max-age 90
+enable cli paging
+disable cli paging
+configure idletimeout 20
+enable idletimeout
+configure slot 1 module X450G2-48p-10G4
+configure stacking node-address 00:11:22:33:44:55 slot-number 1
+enable stacking
+enable stacking-support
+disable telnet
+enable ssh2
+enable web https
+disable web http
+configure ssh2 disable cipher 3des-cbc
+configure ssh2 disable mac hmac-md5
+configure vlan default delete ports all
+configure vlan Default ipaddress 10.1.1.1 255.255.255.0
+configure vlan Mgmt ipaddress 10.1.1.2/24
+create vlan 20
+configure vlan 20 add ports 1:1-4 tagged
+configure vlan 20 add ports 1:5 untagged
+configure vlan Default add ports 1:1,1:2 untagged
+configure vr VR-Default add ports 1-48
+configure vr VR-Default delete ports 49
+enable ipforwarding vlan Default
+enable ipforwarding vlan 20
+configure iproute add default 10.1.1.9
+configure iproute add 10.9.0.0 255.255.0.0 10.1.1.9
+configure iproute add default 10.1.1.9 vr VR-Mgmt
+enable iproute sharing
+enable sharing 1:49 grouping 1:49,2:49 algorithm address-based L3_L4 lacp
+configure sharing 1:49 lacp activity-mode active
+configure ports 1:1 auto off speed 1000 duplex full
+configure ports 1:1 auto on
+disable ports 1:48
+enable ports 1:48
+enable jumbo-frame ports 1:49
+configure jumbo-frame-size 9216
+configure ports 1:1 rate-limit flood broadcast 500
+enable inline-power ports 1:1-48
+configure inline-power priority high ports 1:1
+configure inline-power operator-limit 30000 ports 1:1
+enable lldp ports all
+configure lldp ports all advertise system-name
+enable cdp ports 1:1-48
+enable edp ports all
+configure stpd s0 mode dot1w
+configure stpd s0 priority 24576
+enable stpd s0
+configure stpd s0 add vlan Default ports all
+enable stpd s0 auto-bind vlan Default
+configure stpd s0 ports edge-safeguard enable 1:1
+enable ospf
+configure ospf routerid 10.1.1.1
+configure ospf add vlan Default area 0.0.0.0
+configure ospf vlan Default cost 100
+configure ospf vlan Default priority 0
+create ospf area 0.0.0.1
+configure ospf area 0.0.0.1 stub nosummary stub-default-cost 10
+enable ospf export direct cost 10 type ase-type-1
+configure ospf vlan Default authentication none
+enable bgp
+configure bgp AS-number 65010
+configure bgp routerid 10.1.1.1
+create bgp neighbor 10.1.1.9 remote-AS-number 65010
+enable bgp neighbor 10.1.1.9
+configure bgp neighbor 10.1.1.9 next-hop-self
+configure bgp neighbor 10.1.1.9 timer keep-alive 30 hold-time 90
+configure bgp neighbor 10.1.1.9 password none
+configure bgp maximum-paths 4
+create vrrp vlan Default vrid 1
+configure vrrp vlan Default vrid 1 priority 110
+configure vrrp vlan Default vrid 1 add 10.1.1.254
+configure vrrp vlan Default vrid 1 authentication none
+enable vrrp vlan Default vrid 1
+configure vrrp vlan Default vrid 1 fabric-routing on
+enable mlag port 1:10 peer x id 10
+configure snmpv3 add target-params v1v2cNotifyParam user v1v2cNotifyUser mp-model snmpv2c sec-model snmpv2c
+configure snmpv3 engine-boots 10
+configure snmpv3 engine-id 03:00:04:96:aa:bb:cc
+configure snmp access-profile readonly
+configure snmp add trapreceiver 10.1.1.9 community {{public}}
+enable snmp access
+disable snmp access snmp-v1v2c
+enable snmp traps
+enable snmp access snmpv3
+configure radius mgmt-access primary server 10.1.1.9 1812 client-ip 10.1.1.1 vr VR-Default
+configure radius mgmt-access timeout 5
+enable radius mgmt-access
+enable tacacs
+configure tacacs primary server 10.1.1.9 49 client-ip 10.1.1.1 vr VR-Default
+enable netlogin dot1x mac
+enable netlogin ports 1:1-24 dot1x
+configure netlogin mac authentication database-order radius
+configure netlogin ports 1:1 mode mac-based-vlans
+configure netlogin add mac-list 00:11:22:33:44:55 48 ;; configure netlogin mac timers reauth-period 3600
+configure syslog add 10.1.1.9:514 vr VR-Default local7
+enable log target syslog 10.1.1.9:514 vr VR-Default local7
+configure log target syslog 10.1.1.9:514 vr VR-Default local7 filter DefaultFilter severity Info
+configure log target memory-buffer severity Notice
+enable syslog
+enable igmp snooping vlan Default
+configure igmp snooping vlan Default ports all add static router
+enable pim
+configure pim add vlan Default sparse
+enable dhcp ports 1:1 vlan Default
+configure bootprelay add 10.1.1.9 vr VR-Default
+enable bootprelay ipv4 vlan Default
+enable ip-security dhcp-snooping vlan Default ports 1:1-48 violation-action drop-packet
+configure qosprofile egress QP5 minbw 10 maxbw 100 ports all
+enable dot1p examination ports all
+configure fdb agingtime 300
+create fdb 00:11:22:33:44:55 vlan Default ports 1:1
+configure elrp-client periodic Default ports all interval 1 log-and-trap
+enable elrp-client
+configure mstp region x ;; configure isis x ;; enable isis
+configure macsec connectivity-association x ports 1:1 enable
+use image partition secondary
+save configuration primary
+show configuration ospf
+show ports 1:1-48 no-refresh
+Image   : ExtremeXOS version 31.7.1.4 31.7.1.4-patch1-10 by release-manager
+12/30/2026 12:01:01.12 <Info:vlan.msgs.portLinkStateUp> Port 1:1 link UP at speed 1 Gbps and full-duplex
+12/30/2026 12:01:01.12 <Noti:AAA.logout> Administrative account logout from console
+## --- Second batch: written after the first fixes, to see how well they hold on new lines ---
+@before
+* X9.7 # configure account admin password {{}}
+create account admin "kettle" "{{}}"
+create account admin kettle "{{}}" ;; configure account kettle password-policy min-length 8
+configure account kettle encrypted {{$5$Ab12cD$8kQzR1xY5vN3wT7uJ2mLbKp4Hs6Df9Ga0Ze3Xc.}}
+configure snmpv3 add community "{{}}" name "{{}}" user "v1v2c_ro" storage-type permanent
+configure snmpv3 add user "kettle" authentication sha hex {{0123456789abcdef0123456789abcdef01234567}} privacy des hex {{0123456789abcdef0123456789abcdef}}
+configure snmpv3 add user "kettle" authentication sha512 "{{}}" privacy aes 256 "{{}}"
+configure snmp add trapreceiver 10.1.1.9 community hex {{6b:65:74:74:6c:65:37:37}} from 10.1.1.1
+configure snmp add trapreceiver 10.1.1.9 port 162 community {{}}
+configure snmp add trapreceiver 10.1.1.9 community {{}} vr VR-Mgmt mode enhanced
+configure radius 2 server 10.1.1.9 1812 client-ip 10.1.1.1 shared-secret encrypted "{{k3ttl3plumtart}}" vr VR-Default
+configure radius-accounting 1 shared-secret encrypted "{{k3ttl3plumtart}}"
+configure radius algorithm round-robin ;; configure radius netlogin 1 shared-secret "{{}}"
+configure tacacs-authorization shared-secret {{}}
+configure tacacs-accounting secondary shared-secret encrypted {{k3ttl3plumtart}}
+configure netlogin local-user kettle password {{}}
+create netlogin local-user kettle {{}} security-profile x
+configure netlogin add mac-list ff:ff:ff:00:00:00 24 encrypted {{k3ttl3plumtart}} ports 1:1-10
+configure netlogin add mac-list 00:11:22:33:44:55 {{}} ports 1:1
+configure netlogin mac username format none ;; configure netlogin mac password {{}}
+configure netlogin mac authentication password static {{}}
+configure ospfv3 vlan x authentication md5 1 {{}}
+configure ospf vlan "Default" authentication encrypted md5 5 {{k3ttl3plumtart}}
+configure bgp neighbor all password {{}}
+configure bgp neighbor 10.1.1.9 password "{{}}"
+configure rip vlan x password {{}}
+configure isis add vlan Default area a1 ;; configure isis vlan Default hello-password encrypted simple {{k3ttl3plumtart}}
+configure isis area a1 area-password encrypted simple {{k3ttl3plumtart}} authenticate-snp
+configure sntp-client secondary 10.1.1.9 ;; configure ntp server add 10.1.1.9 key 5 ;; create ntp key 5 sha256 encrypted {{k3ttl3plumtart}}
+configure ldap domain "plum" bind-user "cn=svc,dc=plum" "{{}}"
+configure macsec connectivity-association x pre-shared-key encrypted ckn "11aa" cak "{{k3ttl3plumtart}}"
+create ssh2 key private {{0123456789abcdef0123456789abcdef}}
+configure ssh2 key "3d;2a;{{0123456789abcdef0123456789abcdef}}"
+configure iqagent server ipaddress 10.1.1.9 ;; configure iqagent http-proxy http://joe:{{}}@10.1.1.9:8080
+configure xmlnotification target add x http://joe:{{}}@10.1.1.9/x
+configure process x ;; run script x.py {{}}
+upm profile p1 ;; create upm profile p2 ;; create account user joe {{}}
+download url https://10.1.1.9/x?token={{}}
+upload url ftp://joe:{{}}@10.1.1.9/x
+12/30/2026 12:01:01.12 <Info:cli.logRemoteCmd> 10.1.1.9 (ssh) kettle: create account admin joe {{}}
+12/30/2026 12:01:01.12 <Info:cli.logRemoteCmd> 10.1.1.9 (ssh) kettle: configure radius mgmt-access primary shared-secret {{}}
+configure snmp sysname [[PLUM-X9]]
+create vlan [[Kettle_IoT]] tag 77 vr VR-Default
+configure vlan 77 name [[Kettle_IoT]]
+configure vlan [[Kettle_IoT]] tag 77
+enable ipforwarding vlan [[Kettle_IoT]]
+configure ospf add vlan [[Kettle_IoT]] area 0.0.0.0
+configure ports 1:9 display-string "[[Kettle-AP3]]"
+configure ports 1:9 description [[Kettle-AP3]]
+configure dhcp-server x ;; configure vlan [[Kettle_IoT]] dhcp-address-range 10.1.1.10 - 10.1.1.20
+configure access-list [[PLUM-P7]] ports 1:1 ingress
+create access-list [[PLUM-DYN]] "source-address 10.1.1.9/32" "permit"
+configure access-list add [[PLUM-DYN]] first any
+create identity-management role [[PLUM-ROLE]] match-criteria "x contains y;"
+create log filter [[PLUM-LF]]
+create vrf [[PLUM-V2]] vr VR-Default
+create auto-peering x ;; create bgp evpn instance [[PLUM-EVI]]
+create virtual-network [[PLUM-VN]]
+configure virtual-network [[PLUM-VN]] vxlan vni 7700
+create nsi x ;; create fabric attach x ;; create upm timer [[PLUM-T1]]
+create esrp [[PLUM-ESRP]]
+create mirror [[PLUM-MIR]]
+create network-clock x ;; create cfm domain string [[PLUM-CFM]] md-level 5
+12/30/2026 12:01:01.12 <Info:AAA.authPass> Login passed for user [[jkettle]] through ssh (10.1.1.9)
+Dec 30 12:01:01 [[plum-x9]] cli: 10.1.1.9 (ssh) [[jkettle]]: show vlan
+2026-12-30T12:01:01+04:00 [[plum-x9]] vlan[1234]: Port 1:1 link down
+Slot-1     : 800123-00-01 [[1234Y-56789]] Rev 1.0 BootROM: 1.0.1.8
+Primary ver:      31.7.1.4 ;; System Name:   [[PLUM-X9]]
+configure cli column-width 80 length 0
+configure cli lines 0
+configure forwarding sharing L3_L4
+configure forwarding hash-algorithm crc16
+configure port 1:49 partition 4x10G
+unconfigure switch all
+enable learning port 1:1
+disable learning port 1:2
+disable flooding all_cast ports 1:1
+configure ip-mtu 9194 vlan Default
+configure ipforwarding originated-packets require-ipforwarding
+enable irdp vlan Default
+enable udp-echo-server
+enable msdp
+configure mlag ports convergence-control fast
+configure elsm ports 1:1 hellotime 1
+configure dos-protect type l3-protect alert-threshold 4000
+enable dos-protect
+enable ipmcforwarding vlan Default
+configure mvrp vlan auto-creation on
+configure lldp port 1:1 advertise vendor-specific med policy application voice vlan Default dscp 46
+configure banner after-login no-acknowledge
+enable autopolarity ports all
+configure trusted-ports 1:49 trust-for dhcp-server
+configure radius retries 3
+configure radius-accounting timeout 5
+configure account all password-policy history 5
+configure ssh2 access-profile none
+configure telnet port 23
+configure web http access-profile none
+configure ntp local-clock none
+enable ntp ;; enable ntp vlan Default
+configure ntp server add 10.1.1.9 vr VR-Default
+configure sflow agent ipaddress 10.1.1.1 ;; configure sflow collector 10.1.1.9 port 6343 vr VR-Default ;; enable sflow ports all both
+enable twamp-lt ;; configure bfd vlan Default detection-multiplier 3
+configure bfd vlan Default authentication none
+Port      Link State ;; 1:1       A          0          1000  FULL  NONE  UTP
+System UpTime:    12 days 3 hours 4 minutes 5 seconds
+Current State:    OPERATIONAL ;; Image Selected:   secondary ;; Config Booted:    primary.cfg
+## --- Third batch: written after the second round of fixes ---
+@before
+create account user kettle2 "{{}}"
+configure account kettle2 password "{{}}"
+configure snmp delete community readwrite "{{}}"
+configure snmpv3 add community "{{}}" name "ro" user "v1v2c_ro"
+configure snmpv3 add user "k" engine-id 80:00:07:7c:03 authentication sha localized-key {{23:24:25:26:27:28:29:2a:2b:2c:2d:2e:2f:30:31:32:33:34:35:36}} privacy aes 128 localized-key {{33:34:35:36:37:38:39:3a:3b:3c:3d:3e:3f:40:41:42}}
+configure snmpv3 add user k authentication md5 "{{}}" privacy des "{{}}"
+configure radius netlogin secondary shared-secret "{{}}"
+configure radius-accounting mgmt-access secondary shared-secret encrypted "{{k3ttl3plumtart}}"
+configure radius dynamic-authorization 2 shared-secret encrypted "{{k3ttl3plumtart}}"
+configure tacacs-accounting primary shared-secret encrypted "{{k3ttl3plumtart}}"
+create netlogin local-user k "{{}}" vlan-vsa tagged x
+configure netlogin add mac-list 00:11:22:33:44:55 48 "{{}}"
+configure bgp peer-group P password "{{}}"
+configure ospf vlan x authentication simple-password "{{}}"
+configure ospf virtual-link 10.1.1.9 0.0.0.7 authentication md5 7 {{}}
+configure vrrp vlan x vrid 7 authentication simple-password "{{}}"
+configure isis area x domain-password encrypted hmac-md5 "{{k3ttl3plumtart}}"
+configure isis area x area-password hmac-md5 "{{}}"
+create ntp key 77 md5 "{{}}"
+configure ldap domain x bind-user "k" encrypted "{{k3ttl3plumtart}}"
+configure macsec connectivity-association x pre-shared-key ckn "aa" cak "{{}}"
+configure msdp peer 10.1.1.9 password "{{}}"
+configure snmp add trapreceiver 10.1.1.9 community "{{}}"
+configure upm event x ;; create upm profile y ;; configure tacacs secondary shared-secret "{{}}"
+12/30/2026 12:01:01.12 <Info:cli.logRemoteCmd> 10.1.1.9 (telnet) k: configure snmp add community readwrite {{}}
+12/30/2026 12:01:01.12 <Info:cli.logLocalCmd> serial k: configure account admin password {{}}
+* Slot-1 X9.12 # configure bgp neighbor 10.1.1.9 password {{}}
+curl -k -u kettle:{{}} https://10.1.1.9/jsonrpc
+configure ssl privkey passphrase "{{}}"
+download image https://10.1.1.9/x.xos?sig={{}}
+create vlan [[Kettle_Voice]]
+configure vlan [[Kettle_Voice]] qosprofile QP6
+configure vlan [[Kettle_Voice]] add ports 1:7 tagged
+configure ports 1:7 display-string [[KettleAP7]]
+configure bgp add network x ;; configure bgp neighbor 10.1.1.9 peer-group [[KETTLE-PG]]
+configure eaps [[KETTLE-RING]] mode master
+enable eaps [[KETTLE-RING]]
+configure stpd [[KETTLE-ST]] tag 77
+configure log target syslog 10.1.1.9:514 vr VR-Default local7 filter [[KETTLE-F]] severity Debug-Data
+configure vlan x access-list x ;; configure vlan [[Kettle_Voice]] ipaddress [[2400:1234:5:6::1]]/64
+configure snmpv3 add access "[[KETTLEGRP]]" sec-model usm sec-level priv read-view "defaultUserView"
+Jan  2 03:04:05 [[kettle-x7]] exsshd: Accepted password for [[jkettle]] from 10.1.1.9 port 4433 ssh2
+configure vlan Default protocol ANY
+configure vlan 77 tag 77
+enable snmp access snmp-v1v2c
+configure ospf area 0.0.0.7 nssa summary stub-default-cost 10
+enable rip ;; configure rip add vlan Default
+configure ports 1:7 mode fdb-learning x ;; configure ports 1:7 vlan Default limit-learning 5 action blackhole
+enable stpd s0 rapid-root-failover
+configure power monitor poll-interval 60 change-action log
+configure cli scripting timeout 60
+enable cli config-logging
+configure failsafe-account deny all
+configure failsafe-account permit serial
+configure account all password-policy lockout-time-period 30
+configure netlogin dynamic-vlan enable
+Flags: (B) BFD Enabled, (c) 802.1ad customer VLAN, (C) EAPS Control VLAN

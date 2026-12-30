@@ -1,0 +1,43 @@
+## Vendors the tool does not support. Every case here must be blocked until the user accepts the risk.
+## The word before the first | is the expected vendor.
+cisco_nxos | !Command: show running-config ;; version 10.3(3) Bios:version ;; hostname PLUM-N9K ;; feature bgp ;; snmp-server user admin network-admin auth md5 0x1234567890abcdef1234567890abcdef priv 0x1234567890abcdef1234567890abcdee localizedkey
+cisco_nxos | feature vpc ;; vpc domain 10 ;;   peer-keepalive destination 10.1.1.9 source 10.1.1.1
+cisco_nxos | snmp-server user admin network-admin auth md5 0x1234567890abcdef1234567890abcdef priv aes-128 0x1234567890abcdef1234567890abcdee localizedkey
+cisco_nxos | username admin password 5 $5$PLUMKE$8kQzR1xY5vN3wT7uJ2mLb  role network-admin
+cisco_nxos | interface mgmt0 ;;   vrf member management ;;   ip address 10.1.1.1/24
+cisco_nxos | boot nxos bootflash:/nxos64-cs.10.3.3.F.bin
+cisco_nxos | 2026 Dec 30 12:01:01 PLUM-N9K %ETHPORT-5-IF_UP: Interface Ethernet1/1 is up ;; feature lacp
+cisco_nxos | Cisco Nexus Operating System (NX-OS) Software ;; TAC support: x
+cisco_nxos | 2026 Dec 30 12:01:01 PLUM-N9K %$ VDC-1 %$ %VSHD-5-VSHD_SYSLOG_CONFIG_I: Configured from vty by admin
+cisco_asa | : Saved ;; ASA Version 9.18(3) ;; hostname PLUM-ASA ;; enable password $sha512$5000$plum$kettle pbkdf2
+cisco_asa | interface GigabitEthernet0/0 ;;  nameif outside ;;  security-level 0 ;;  ip address 10.1.1.1 255.255.255.0
+cisco_asa | tunnel-group 10.1.1.9 type ipsec-l2l ;; tunnel-group 10.1.1.9 ipsec-attributes ;;  ikev1 pre-shared-key kettle77
+cisco_asa | access-list OUTSIDE_IN extended permit tcp any host 10.1.1.9 eq https ;; access-group OUTSIDE_IN in interface outside
+cisco_asa | object network PLUM-DMZ ;;  host 10.1.1.9 ;;  nat (inside,outside) static interface
+cisco_asa | failover lan unit primary ;; failover key kettle77
+cisco_asa | aaa-server ISE protocol radius ;; aaa-server ISE (inside) host 10.1.1.9 ;;  key kettle77
+cisco_asa | Dec 30 12:01:01 PLUM-ASA %ASA-6-302013: Built outbound TCP connection 77 for outside:10.1.1.9/443
+cisco_asa | Dec 30 12:01:01 PLUM-FTD %FTD-6-302013: Built outbound TCP connection 77 for outside:10.1.1.9/443
+cisco_asa | Cisco Adaptive Security Appliance Software Version 9.18(3)
+cisco_iosxr | !! IOS XR Configuration 7.5.2 ;; hostname PLUM-XR ;; username jane ;;  group root-lr ;;  secret 10 $6$plumke$8kQzR1xY5vN3wT7uJ2mLb
+cisco_iosxr | interface Bundle-Ether10 ;;  ipv4 address 10.1.1.1 255.255.255.0
+cisco_iosxr | interface MgmtEth0/RP0/CPU0/0 ;;  ipv4 address 10.1.1.1 255.255.255.0
+cisco_iosxr | route-policy PLUM-IN ;;   pass ;; end-policy
+cisco_iosxr | router static ;;  address-family ipv4 unicast ;;   0.0.0.0/0 10.1.1.9
+cisco_iosxr | RP/0/RP0/CPU0:PLUM-XR#show running-config
+cisco_iosxr | RP/0/RP0/CPU0:Dec 30 12:01:01.123 GST: ifmgr[77]: %PKT_INFRA-LINK-3-UPDOWN : Interface HundredGigE0/0/0/1, changed state to Down
+cisco_iosxr | Cisco IOS XR Software, Version 7.5.2
+junos | set system host-name PLUM-J1 ;; set system login user jane uid 2001 ;; set interfaces ge-0/0/0 description "Plum Bank Leeds"
+junos | set system root-authentication encrypted-password "$6$plumke$8kQzR1xY5vN3wT7uJ2mLb"
+junos | set protocols bgp group PLUM neighbor 10.1.1.9 authentication-key "$9$plumkettleplum"
+junos | set security ike policy PLUM pre-shared-key ascii-text "$9$plumkettleplum"
+junos | set snmp community kettle77 authorization read-only
+junos | set routing-options static route 0.0.0.0/0 next-hop 10.1.1.9
+junos | version 21.4R3-S5.4; ;; system { ;;     host-name PLUM-J1; ;;     root-authentication { ;;         encrypted-password "$6$plumke$8kQzR1xY5vN3wT7uJ2mLb"; ;;     } ;; }
+junos | interfaces { ;;     ge-0/0/0 { ;;         unit 0 { ;;             family inet { ;;                 address 10.1.1.1/24; ;;             } ;;         } ;;     } ;; }
+junos | snmp { ;;     community kettle77 { ;;         authorization read-only; ;;     } ;; }
+junos | ## Last commit: 2026-12-30 12:01:01 GST by jane ;; version 21.4R3-S5.4;
+junos | Hostname: PLUM-J1 ;; Model: srx345 ;; Junos: 21.4R3-S5.4
+unknown | set deviceconfig system hostname PLUM-PA ;; set mgt-config users admin phash $5$plumke$8kQzR1xY5vN3wT7uJ2mLb
+unknown | /ip address ;; add address=10.1.1.1/24 interface=ether1 ;; /user add name=jane password=kettle77
+unknown | sysname PLUM-HW ;; local-user jane password irreversible-cipher kettle77

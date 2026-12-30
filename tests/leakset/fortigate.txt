@@ -1,0 +1,691 @@
+## FortiGate. All values are invented.
+## --- Secrets ---
+@before config system admin ;;     edit "kettle"
+@after     next ;; end
+        set password {{}}
+        set password ENC {{SH2pLumKettle0123456789abcdefghijklmnop=}}
+        set accprofile "super_admin" ;;         set vdom "root" ;;         set password "{{}}"
+        set ssh-public-key1 "ssh-rsa {{AAAAB3NzaC1yc2EAAAADAQABAAABgQDKettle}}"
+@before config system ha
+@after end
+    set password {{}}
+    set password ENC {{SH2pLumKettle0123456789abcdefghijklmnop=}}
+    set key {{}}
+@before config user local ;;     edit "kettle"
+@after     next ;; end
+        set passwd {{}}
+        set type password ;;         set passwd ENC {{SH2pLumKettle0123456789abcdefghijklmnop=}}
+        set ppk-secret {{}}
+@before config user radius ;;     edit "ISE"
+@after     next ;; end
+        set server "10.1.1.9" ;;         set secret {{}}
+        set secret ENC {{SH2pLumKettle0123456789abcdefghijklmnop=}}
+        set secondary-secret {{}}
+        set tertiary-secret {{}}
+        set rsso enable ;;         set rsso-secret {{}}
+        config accounting-server ;;             edit 1 ;;                 set secret {{}} ;;             next ;;         end
+@before config user ldap ;;     edit "AD"
+@after     next ;; end
+        set password {{}}
+        set username "cn=svc,dc=plum,dc=example" ;;         set password ENC {{SH2pLumKettle0123456789abcdefghijklmnop=}}
+@before config user tacacs+ ;;     edit "TAC"
+@after     next ;; end
+        set key {{}}
+        set secondary-key {{}}
+        set tertiary-key {{}}
+@before config user fsso ;;     edit "FSSO"
+@after     next ;; end
+        set password {{}}
+        set password2 {{}}
+@before config user krb-keytab ;;     edit "KT"
+@after     next ;; end
+        set keytab "{{BQIAAABNAAIACktFVFRMRQAESFRUUAAKa2V0dGxlLmxhbg==}}"
+@before config user saml ;;     edit "SSO"
+@after     next ;; end
+        set client-secret {{}}
+@before config vpn ipsec phase1-interface ;;     edit "to-hq"
+@after     next ;; end
+        set psksecret {{}}
+        set psksecret "{{}}"
+        set psksecret ENC {{SH2pLumKettle0123456789abcdefghijklmnop=}}
+        set psksecret-remote {{}}
+        set authusr "kettle" ;;         set authpasswd {{}}
+        set ppk enable ;;         set ppk-secret {{}}
+        set group-authentication enable ;;         set group-authentication-secret {{}}
+@before config vpn ipsec manualkey-interface ;;     edit "mk"
+@after     next ;; end
+        set auth-key {{0123456789abcdef-0123456789abcdef}}
+        set enc-key {{0123456789abcdef-0123456789abcdef}}
+@before config vpn certificate local ;;     edit "web"
+@after     next ;; end
+        set password {{}}
+        set password ENC {{SH2pLumKettle0123456789abcdefghijklmnop=}}
+        set scep-password {{}}
+        set private-key "-----BEGIN ENCRYPTED PRIVATE KEY----- ;; {{MIIFHDBOBgkqhkiG9w0BBQ0wQTApBgkqhkiG9w0B}} ;; -----END ENCRYPTED PRIVATE KEY-----"
+        set certificate "-----BEGIN CERTIFICATE----- ;; {{MIIDdzCCAl+gAwIBAgIEbGkettleplum0123456789}} ;; -----END CERTIFICATE-----"
+@before config vpn l2tp
+@after end
+    set psk {{}}
+@before config system interface ;;     edit "wan1"
+@after     next ;; end
+        set mode pppoe ;;         set username "kettle" ;;         set password {{}}
+        set pptp-user "kettle" ;;         set pptp-password {{}}
+        config vrrp ;;             edit 1 ;;                 set vrdst-password {{}} ;;             next ;;         end
+@before config system snmp community ;;     edit 1
+@after     next ;; end
+        set name {{}}
+        set name "{{}}" ;;         config hosts ;;             edit 1 ;;                 set ip 10.1.1.9 255.255.255.255 ;;             next ;;         end
+@before config system snmp user ;;     edit "kettle"
+@after     next ;; end
+        set security-level auth-priv ;;         set auth-pwd {{}} ;;         set priv-pwd {{}}
+        set auth-pwd ENC {{SH2pLumKettle0123456789abcdefghijklmnop=}}
+@before config system email-server
+@after end
+    set server "smtp.plum.example" ;;     set username "kettle" ;;     set password {{}}
+@before config system fortiguard
+@after end
+    set proxy-username "kettle" ;;     set proxy-password {{}}
+@before config system autoupdate tunneling
+@after end
+    set address "10.1.1.9" ;;     set username "kettle" ;;     set password {{}}
+@before config system ddns ;;     edit 1
+@after     next ;; end
+        set ddns-server dyndns.org ;;         set ddns-username "kettle" ;;         set ddns-password {{}}
+        set ddns-key {{}}
+@before config system api-user ;;     edit "svc"
+@after     next ;; end
+        set api-key {{}}
+        set api-key ENC {{SH2pLumKettle0123456789abcdefghijklmnop=}}
+@before config system sdn-connector ;;     edit "aws"
+@after     next ;; end
+        set access-key {{}} ;;         set secret-key {{}}
+        set type azure ;;         set client-secret {{}}
+        set password {{}}
+        set api-key {{}}
+        set secret-token {{}}
+        set private-key {{}}
+@before config system automation-action ;;     edit "hook"
+@after     next ;; end
+        set action-type webhook ;;         set uri "hooks.plum.example/services/T0PLUM/B0KETTLE/{{}}"
+        set action-type webhook ;;         set uri "plum.webhook.example/webhookb2/{{}}"
+        set action-type webhook ;;         set uri "api.plum.example/v1/notify?token={{}}"
+        set action-type webhook ;;         set uri "api.plum.example/v1/notify?sig={{}}"
+        set action-type webhook ;;         set uri "api.plum.example/bot77:{{}}/sendMessage"
+        set headers "Authorization: Basic {{}}"
+        set headers "Authorization: Bearer {{}}"
+        set headers "X-Api-Key:{{}}"
+        set headers "X-Plum:{{}}"
+        set http-headers "Authorization: Basic {{}}"
+        config http-headers ;;             edit 1 ;;                 set key "Authorization" ;;                 set value "Basic {{}}" ;;             next ;;         end
+        config http-headers ;;             edit 1 ;;                 set key "X-Plum" ;;                 set value "{{}}" ;;             next ;;         end
+        set http-body "{\"password\": \"{{}}\"}"
+        set http-body "token={{}}"
+        set aws-api-key {{}}
+        set azure-api-key {{}}
+        set alicloud-access-key-secret {{}}
+@before config system external-resource ;;     edit "feed"
+@after     next ;; end
+        set username "kettle" ;;         set password {{}}
+        set resource "https://joe:{{}}@feeds.plum.example/list.txt"
+        set resource "https://feeds.plum.example/list.txt?apikey={{}}"
+        set resource "https://feeds.plum.example/list.txt?key={{}}&format=txt"
+        set resource "https://feeds.plum.example/list.txt?sv=2024-01-01&sig={{}}"
+        set resource "https://feeds.plum.example/list.txt?access_token={{}}"
+        set resource "https://feeds.plum.example/list.txt?code={{}}"
+        set resource "https://feeds.plum.example/hooks/{{}}/list.txt"
+@before config router bgp ;;     config neighbor ;;         edit "10.1.1.9"
+@after         next ;;     end ;; end
+            set remote-as 65010 ;;             set password {{}}
+            set password ENC {{SH2pLumKettle0123456789abcdefghijklmnop=}}
+@before config router ospf ;;     config ospf-interface ;;         edit "wan"
+@after         next ;;     end ;; end
+            set authentication text ;;             set authentication-key {{}}
+            set authentication message-digest ;;             set md5-key 1 {{}}
+            config md5-keys ;;                 edit 1 ;;                     set key-string {{}} ;;                 next ;;             end
+@before config router isis
+@after end
+    set auth-password-l1 {{}}
+    set auth-password-l2 {{}}
+@before config router key-chain ;;     edit "KC" ;;         config key ;;             edit "1"
+@after             next ;;         end ;;     next ;; end
+                set key-string {{}}
+@before config router rip ;;     config interface ;;         edit "wan1"
+@after         next ;;     end ;; end
+            set auth-string {{}}
+@before config wireless-controller vap ;;     edit "guest"
+@after     next ;; end
+        set security wpa2-only-personal ;;         set passphrase {{}}
+        set sae-password {{}}
+        set passphrase ENC {{SH2pLumKettle0123456789abcdefghijklmnop=}}
+        set keyindex 1 ;;         set key {{}}
+        set captive-portal-macauth-radius-secret {{}}
+        set captive-portal-radius-secret {{}}
+@before config wireless-controller mpsk-profile ;;     edit "MP" ;;         config mpsk-group ;;             edit "G" ;;                 config mpsk-key ;;                     edit "k1"
+@after                     next ;;                 end ;;             next ;;         end ;;     next ;; end
+                        set passphrase {{}}
+@before config wireless-controller wtp-profile ;;     edit "FAP"
+@after     next ;; end
+        set login-passwd-change yes ;;         set login-passwd {{}}
+@before config switch-controller switch-profile ;;     edit "default"
+@after     next ;; end
+        set login-passwd-override enable ;;         set login-passwd {{}}
+@before config switch-controller custom-command ;;     edit "c1"
+@after     next ;; end
+        set command "config system admin%0aedit admin%0aset password {{}}%0aend"
+@before config log fortianalyzer setting
+@after end
+    set status enable ;;     set preshared-key {{}}
+@before config log syslogd setting
+@after end
+    set certificate "x" ;;     set custom-log-fields 1
+@before config system central-management
+@after end
+    set type fortimanager ;;     set serial-number "x"
+@before config web-proxy forward-server ;;     edit "fs"
+@after     next ;; end
+        set username "kettle" ;;         set password {{}}
+@before config system cluster-sync ;;     edit 1
+@after     next ;; end
+        set ipsec-tunnel-sync enable
+@before config system standalone-cluster
+@after end
+    set encryption enable ;;     set psksecret {{}}
+@before config system csf
+@after end
+    set status enable ;;     set group-name "x" ;;     set group-password {{}}
+    set fixed-key {{}}
+@before config system password-policy
+@after end
+    set status enable ;;     set minimum-length 12
+@before config system ptp
+@after end
+    set status disable
+@before config system lte-modem
+@after end
+    set username "kettle" ;;     set passwd {{}}
+@before config system modem
+@after end
+    set username1 "kettle" ;;     set passwd1 {{}}
+@before config system virtual-wan-link ;;     config health-check ;;         edit "HC"
+@after         next ;;     end ;; end
+            set protocol twamp ;;             set password {{}}
+@before config system replacemsg-image ;;     edit "logo"
+@after     next ;; end
+        set image-type png
+@before
+date=2026-12-30 time=12:01:01 devname="x" type="event" msg="password={{}}"
+execute backup config ftp x.cfg 10.1.1.9 kettle {{}}
+execute restore config tftp x.cfg 10.1.1.9 {{}}
+execute ha manage 1 kettle ;; diagnose test authserver radius ISE pap kettle {{}}
+diagnose test authserver ldap AD kettle {{}}
+#global_vdom=1 ;; config system global ;;     set private-data-encryption enable ;; end ;; {{0123456789abcdef0123456789abcdef}}
+## --- Names ---
+@before config system global
+@after end
+    set hostname "[[PLUM-FW1]]"
+    set alias "[[PLUM-FW1-HA]]"
+@before config system admin
+@after end
+    edit "[[jkettle]]" ;;         set accprofile "super_admin" ;;     next
+@before config system interface
+@after end
+    edit "wan1" ;;         set alias "[[Plum Fibre 77]]" ;;     next
+    edit "[[PLUM-GUEST]]" ;;         set vdom "root" ;;         set interface "port1" ;;         set vlanid 20 ;;     next
+    edit "port3" ;;         set description "[[To Plum Bank Leeds]]" ;;     next
+@before config system dns
+@after end
+    set primary 10.1.1.9 ;;     set domain "[[plumtart.example]]"
+@before config firewall address
+@after end
+    edit "[[PLUM-SRV1]]" ;;         set subnet 10.1.1.9 255.255.255.255 ;;     next
+    edit "a1" ;;         set type fqdn ;;         set fqdn "[[mail.plumtart.example]]" ;;     next
+    edit "a1" ;;         set comment "[[Plum mail server]]" ;;     next
+@before config firewall addrgrp
+@after end
+    edit "[[PLUM-SERVERS]]" ;;         set member "[[PLUM-SRV1]]" "[[PLUM-SRV2]]" ;;     next
+@before config firewall policy
+@after end
+    edit 1 ;;         set name "[[PLUM-OUT]]" ;;     next
+    edit 1 ;;         set srcintf "port1" ;;         set dstaddr "[[PLUM-SRV1]]" ;;     next
+    edit 1 ;;         set comments "[[Asked by Jane Kettle]]" ;;     next
+    edit 1 ;;         set groups "[[PLUM-STAFF]]" ;;     next
+@before config firewall vip
+@after end
+    edit "[[PLUM-WEB]]" ;;         set extip 10.1.3.9 ;;         set mappedip "10.1.1.9" ;;     next
+@before config firewall service custom
+@after end
+    edit "[[PLUM-APP]]" ;;         set tcp-portrange 8443 ;;     next
+@before config user group
+@after end
+    edit "[[PLUM-STAFF]]" ;;         set member "[[PLUM-AD]]" ;;     next
+@before config user ldap
+@after end
+    edit "[[PLUM-AD]]" ;;         set server "10.1.1.9" ;;         set dn "dc=[[plumtart]],dc=example" ;;     next
+    edit "AD" ;;         set username "cn=[[svc-kettle]],ou=[[PlumUsers]],dc=[[plumtart]],dc=example" ;;     next
+@before config user local
+@after end
+    edit "[[jkettle]]" ;;         set email-to "[[jane@plumtart.example]]" ;;     next
+@before config vpn ipsec phase1-interface
+@after end
+    edit "[[to-plum-leeds]]" ;;         set interface "wan1" ;;         set remote-gw 10.1.1.9 ;;     next
+@before config vpn ipsec phase2-interface
+@after end
+    edit "p2" ;;         set phase1name "[[to-plum-leeds]]" ;;     next
+@before config vpn ssl web portal
+@after end
+    edit "[[PLUM-PORTAL]]" ;;         set tunnel-mode enable ;;     next
+@before config wireless-controller vap
+@after end
+    edit "[[PLUM-WIFI]]" ;;         set ssid "[[PlumGuest]]" ;;     next
+@before config system snmp sysinfo
+@after end
+    set description "[[Plum firewall]]" ;;     set contact-info "[[Jane Kettle]]" ;;     set location "[[Plum House]]"
+@before config router route-map
+@after end
+    edit "[[PLUM-RM]]" ;;     next
+@before config router prefix-list
+@after end
+    edit "[[PLUM-PL]]" ;;     next
+@before config system zone
+@after end
+    edit "[[PLUM-ZONE]]" ;;         set interface "port1" "port2" ;;     next
+@before config vdom
+@after end
+edit [[PLUM-VDOM]]
+@before config system automation-stitch
+@after end
+    edit "[[PLUM-STITCH]]" ;;     next
+@before config system replacemsg admin "pre_admin-disclaimer-text"
+@after end
+    set buffer "[[Plum Bank Leeds only]]"
+@before
+date=2026-12-30 time=12:01:01 devname="[[PLUM-FW1]]" devid="[[FGT60FTK20001234]]" type="event" user="[[jkettle]]" srcip=10.1.1.9
+[[PLUM-FW1]] # show system interface
+[[PLUM-FW1]] (global) # get system status
+Serial-Number: [[FGT60FTK20001234]]
+Dec 30 12:01:01 [[PLUM-FW1]] date=2026-12-30 time=12:01:01 type="traffic" srcip=10.1.1.9
+## --- Normal lines ---
+@before
+#config-version=FGT60F-7.4.3-FW-build2573-240201:opmode=0:vdom=0
+#conf_file_ver=1234567890123456
+#buildno=2573
+#global_vdom=1
+config system global ;; end
+config firewall policy ;; end
+Version: FortiGate-60F v7.4.3,build2573,240201 (GA.F)
+Virus-DB: 1.00000(2018-04-09 18:07)
+date=2026-12-30 time=12:01:01 logid="0000000013" type="traffic" subtype="forward" level="notice" vd="root"
+execute ping 10.1.1.9
+get router info routing-table all
+diagnose sys session filter dst 10.1.1.9
+@before config system global
+@after end
+    set admintimeout 30
+    set admin-sport 8443
+    set admin-ssh-port 2222
+    set timezone "Asia/Dubai"
+    set gui-theme jade
+    set vdom-mode multi-vdom
+    set strong-crypto enable
+    set admin-https-ssl-versions tlsv1-2 tlsv1-3
+    set ssl-min-proto-version TLSv1-2
+    set private-data-encryption disable
+    set admin-restrict-local enable
+    set switch-controller enable
+    set revision-backup-on-logout enable
+@before config system interface ;;     edit "wan1"
+@after     next ;; end
+        set vdom "root"
+        set ip 10.1.1.1 255.255.255.0
+        set allowaccess ping https ssh snmp
+        set type physical
+        set role wan
+        set mtu-override enable ;;         set mtu 1400
+        set snmp-index 1
+        set device-identification enable
+        set dhcp-relay-ip "10.1.1.9"
+        set speed 1000full
+        set status down
+        set lacp-mode active
+        set monitor-bandwidth enable
+@before config firewall address ;;     edit "a1"
+@after     next ;; end
+        set uuid 8c3b1f2a-4d5e-51ee-9a7b-0c1d2e3f4a5b
+        set subnet 10.1.1.0 255.255.255.0
+        set type iprange ;;         set start-ip 10.1.1.10 ;;         set end-ip 10.1.1.20
+        set type geography ;;         set country "AE"
+        set allow-routing enable
+        set color 6
+@before config firewall policy ;;     edit 1
+@after     next ;; end
+        set uuid 8c3b1f2a-4d5e-51ee-9a7b-0c1d2e3f4a5b
+        set srcintf "port1"
+        set dstintf "wan1"
+        set srcaddr "all"
+        set dstaddr "all"
+        set action accept
+        set schedule "always"
+        set service "ALL"
+        set service "HTTPS" "DNS" "PING"
+        set utm-status enable
+        set inspection-mode proxy
+        set ssl-ssh-profile "certificate-inspection"
+        set av-profile "default"
+        set ips-sensor "default"
+        set logtraffic all
+        set nat enable
+        set ippool enable
+        set tcp-mss-sender 1360
+        set auto-asic-offload disable
+@before config vpn ipsec phase1-interface ;;     edit "v1"
+@after     next ;; end
+        set interface "wan1"
+        set ike-version 2
+        set peertype any
+        set net-device disable
+        set proposal aes256-sha256 aes256gcm-prfsha384
+        set dhgrp 14 19 20
+        set dpd on-idle
+        set nattraversal enable
+        set keylife 28800
+        set authmethod psk
+        set localid-type auto
+@before config vpn ipsec phase2-interface ;;     edit "v2"
+@after     next ;; end
+        set proposal aes256-sha256
+        set pfs enable
+        set src-subnet 10.1.0.0 255.255.0.0
+        set dst-subnet 10.2.0.0 255.255.0.0
+        set keylifeseconds 3600
+        set auto-negotiate enable
+@before config router static ;;     edit 1
+@after     next ;; end
+        set gateway 10.1.1.9 ;;         set device "wan1"
+        set dst 10.9.0.0 255.255.0.0 ;;         set blackhole enable ;;         set distance 254
+        set priority 10
+@before config router bgp
+@after end
+    set as 65010
+    set router-id 10.1.1.1
+    set ebgp-multipath enable
+    config neighbor ;;         edit "10.1.1.9" ;;             set remote-as 65010 ;;             set soft-reconfiguration enable ;;         next ;;     end
+    config redistribute "connected" ;;         set status enable ;;     end
+@before config system ha
+@after end
+    set group-id 10 ;;     set mode a-p
+    set hbdev "ha1" 50 "ha2" 50
+    set session-pickup enable
+    set override disable ;;     set priority 200
+    set monitor "wan1" "port1"
+@before config system dns
+@after end
+    set primary 10.1.1.9 ;;     set secondary 10.1.1.8
+    set protocol cleartext dot
+@before config system ntp
+@after end
+    set ntpsync enable ;;     set type custom
+    config ntpserver ;;         edit 1 ;;             set server "10.1.1.9" ;;         next ;;     end
+@before config log syslogd setting
+@after end
+    set status enable ;;     set server "10.1.1.9" ;;     set facility local7
+    set mode reliable ;;     set port 6514 ;;     set enc-algorithm high
+@before config log memory filter
+@after end
+    set severity information
+@before config system dhcp server ;;     edit 1
+@after     next ;; end
+        set default-gateway 10.1.1.1 ;;         set netmask 255.255.255.0 ;;         set interface "port1"
+        config ip-range ;;             edit 1 ;;                 set start-ip 10.1.1.100 ;;                 set end-ip 10.1.1.200 ;;             next ;;         end
+        set lease-time 86400
+@before config system admin ;;     edit "admin"
+@after     next ;; end
+        set accprofile "super_admin"
+        set trusthost1 10.1.1.0 255.255.255.0
+        set two-factor disable
+@before config system password-policy
+@after end
+    set min-upper-case-letter 1 ;;     set min-number 1
+    set expire-status enable ;;     set expire-day 90
+@before config webfilter profile ;;     edit "default"
+@after     next ;; end
+        set comment "" ;;         set feature-set proxy
+        config ftgd-wf ;;             unset options ;;         end
+@before config wireless-controller vap ;;     edit "w1"
+@after     next ;; end
+        set security wpa3-sae
+        set schedule "always"
+        set vlanid 20
+        set pmf enable
+@before config firewall ssl-ssh-profile ;;     edit "deep-inspection"
+@after     next ;; end
+        config https ;;             set ports 443 ;;             set status deep-inspection ;;         end
+@before config system sdwan
+@after end
+    set status enable ;;     set load-balance-mode measured-volume-based
+    config zone ;;         edit "virtual-wan-link" ;;         next ;;     end
+    config members ;;         edit 1 ;;             set interface "wan1" ;;             set gateway 10.1.1.9 ;;             set cost 10 ;;         next ;;     end
+@before config system automation-action ;;     edit "h1"
+@after     next ;; end
+        set action-type webhook ;;         set protocol https ;;         set method post ;;         set port 443
+        config http-headers ;;             edit 1 ;;                 set key "Content-Type" ;;                 set value "application/json" ;;             next ;;         end
+@before config system external-resource ;;     edit "f1"
+@after     next ;; end
+        set type address ;;         set category 192 ;;         set refresh-rate 60
+@before config application list ;;     edit "default"
+@after     next ;; end
+        config entries ;;             edit 1 ;;                 set category 2 6 ;;                 set action block ;;             next ;;         end
+@before config ips sensor ;;     edit "default"
+@after     next ;; end
+        config entries ;;             edit 1 ;;                 set severity medium high critical ;;             next ;;         end
+## --- Second batch: written after the first fixes, to see how well they hold on new lines ---
+@before config system admin ;;     edit "kettle"
+@after     next ;; end
+        set password-expire 0000-00-00 00:00:00 ;;         set password {{}}
+        set old-password {{}}
+        set fortitoken "FTKMOB1234ABCD56" ;;         set password ENC {{SH2aBcD0123456789abcdefghijklmnop=}}
+@before config vpn ipsec phase1-interface ;;     edit "v1"
+@after     next ;; end
+        set psksecret "{{}} "
+        set psk-secret {{}}
+        set comments "psk is {{}}"
+        set ppk-identity "x" ;;         set ppk-secret "{{}}"
+        set eap-identity send-request ;;         set signature-hash-alg sha2-512 ;;         set psksecret {{}}
+@before config vpn ssl settings
+@after end
+    set servercert "x" ;;     set encrypt-and-store-password disable
+@before config user peer ;;     edit "p"
+@after     next ;; end
+        set ldap-password {{}}
+        set mfa-password {{}}
+        set passwd {{}}
+@before config user fortitoken ;;     edit "FTKMOB1234ABCD56"
+@after     next ;; end
+        set seed {{0123456789abcdef0123456789abcdef01234567}}
+        set activation-code "{{}}"
+@before config system sso-admin ;;     edit "x"
+@after     next ;; end
+        set accprofile "super_admin"
+@before config system automation-action ;;     edit "a"
+@after     next ;; end
+        set action-type slack-notification ;;         set uri "hooks.slack.example/services/{{}}"
+        set action-type microsoft-teams-notification ;;         set uri "plum.logic.example/workflows/abc/triggers/manual/paths/invoke?api-version=2016-06-01&sp=x&sig={{}}"
+        set action-type aws-lambda ;;         set aws-api-gateway-id "x" ;;         set aws-api-key {{}}
+        set action-type cli-script ;;         set script "config user local ;; edit joe ;; set passwd {{}} ;; end"
+        set message "login with {{}}"
+        set headers "Api-Token: {{}}"
+        set headers "Cookie: session={{}}"
+@before config system external-resource ;;     edit "e"
+@after     next ;; end
+        set resource "https://feeds.plum.example/{{}}/list.txt"
+        set resource "https://feeds.plum.example/list?user=joe&pass={{}}"
+        set resource "https://feeds.plum.example/list?apiKey={{}}"
+@before config router ospf ;;     config area ;;         edit 0.0.0.0
+@after         next ;;     end ;; end
+            config virtual-link ;;                 edit "x" ;;                     set authentication-key {{}} ;;                 next ;;             end
+            config virtual-link ;;                 edit "x" ;;                     set md5-keychain "x" ;;                     config md5-keys ;;                         edit 1 ;;                             set key-string "{{}}" ;;                         next ;;                     end ;;                 next ;;             end
+@before config router bgp ;;     config neighbor-group ;;         edit "g"
+@after         next ;;     end ;; end
+            set password {{}}
+@before config router multicast ;;     config pim-sm-global
+@after     end ;; end
+        set rp-candidate disable
+@before config wireless-controller wtp-profile ;;     edit "x"
+@after     next ;; end
+        config radio-1 ;;             set sam-password {{}} ;;         end
+        config lan ;;             set port1-mode bridge-to-wan ;;         end ;;         config lbs ;;             set ekahau-blink-mode disable ;;             set station-locate enable ;;         end
+        set dtls-policy dtls-enabled ;;         config esl-ses-dongle ;;             set apc-addr-type static ;;         end ;;         set wan-port-auth-usrname "x" ;;         set wan-port-auth-password {{}}
+@before config wireless-controller global
+@after end
+    set mesh-eth-type 8755 ;;     set mesh-psk {{}}
+@before config switch-controller security-policy 802-1X ;;     edit "x"
+@after     next ;; end
+        set user-group "x" ;;         set mac-auth-bypass enable
+@before config system vxlan ;;     edit "x"
+@after     next ;; end
+        set vni 1000 ;;         set remote-ip "10.1.1.9"
+@before config system geneve ;;     edit "x"
+@after     next ;; end
+        set vni 1000
+@before config system pppoe-interface ;;     edit "x"
+@after     next ;; end
+        set username "joe" ;;         set password {{}}
+@before config system dedicated-mgmt
+@after end
+    set status enable
+@before config system vdom-radius-server ;;     edit "x"
+@after     next ;; end
+        set radius-server-vdom "x"
+@before config system proxy-arp
+@after end
+    edit 1 ;;         set ip 10.1.1.9 ;;     next
+@before config web-proxy global
+@after end
+    set proxy-fqdn "default.fqdn" ;;     set ssl-cert "Fortinet_Factory"
+@before config log fortiguard setting
+@after end
+    set status enable ;;     set access-config enable
+@before config log fortianalyzer-cloud setting
+@after end
+    set status disable
+@before config extender-controller extender ;;     edit "x"
+@after     next ;; end
+        set login-password {{}}
+        set ppp-password {{}} ;;         set ha-shared-secret {{}}
+        set aaa-shared-secret {{}}
+        set sim1-pin {{}}
+@before
+diagnose debug application ike -1 ;; ike 0:x: pre-shared key {{}} mismatch
+diagnose test authserver radius-direct 10.1.1.9 1812 {{}} pap joe {{}}
+date=2026-12-30 time=12:01:01 logdesc="Object attribute configured" cfgpath="system.admin" cfgattr="password[*]" msg="Edit system.admin kettle"
+date=2026-12-30 time=12:01:01 logdesc="x" cfgattr="psksecret[{{}}]"
+exec backup config ftp x.cfg 10.1.1.9 kettle {{}}
+fnsysctl cat x ;; execute vpn certificate local import tftp x.p12 10.1.1.9 {{}}
+execute vpn sslvpn list ;; execute telnet 10.1.1.9 ;; execute ssh joe@10.1.1.9 ;; {{q7Rk2Zp9Xw4Lm8Vt}}
+get vpn ipsec tunnel details ;;     enc: aes-cbc  {{0123456789abcdef0123456789abcdef}}
+diagnose vpn tunnel list ;;   dec: spi=1234abcd esp=aes key=16 {{0123456789abcdef0123456789abcdef}} ;;        ah=sha1 key=20 {{0123456789abcdef0123456789abcdef01234567}}
+@before config firewall policy
+@after end
+    edit 7 ;;         set name "x" ;;         set users "[[jkettle]]" "[[plumguest1]]" ;;     next
+    edit 7 ;;         set poolname "[[PLUM-POOL]]" ;;     next
+    edit 7 ;;         set vpntunnel "[[plum-vpn]]" ;;     next
+    edit 7 ;;         set service "[[PLUM-APP8]]" ;;     next
+    edit 7 ;;         set av-profile "[[PLUM-AV]]" ;;         set webfilter-profile "[[PLUM-WF]]" ;;     next
+@before config firewall schedule recurring
+@after end
+    edit "[[PLUM-HOURS]]" ;;         set day monday tuesday ;;     next
+@before config system dhcp server
+@after end
+    edit 1 ;;         config reserved-address ;;             edit 1 ;;                 set ip 10.1.1.9 ;;                 set mac 00:11:22:33:44:55 ;;                 set description "[[Jane's printer]]" ;;             next ;;         end ;;     next
+@before config system dns-database
+@after end
+    edit "[[plumzone]]" ;;         set domain "[[plumtart.example]]" ;;         config dns-entry ;;             edit 1 ;;                 set hostname "[[plumsrv]]" ;;                 set ip 10.1.1.9 ;;             next ;;         end ;;     next
+@before config vpn ssl web portal
+@after end
+    edit "full-access" ;;         config bookmark-group ;;             edit "[[PLUM-BM]]" ;;             next ;;         end ;;     next
+@before config vpn ssl settings
+@after end
+    config authentication-rule ;;         edit 1 ;;             set groups "[[PLUM-SSL]]" ;;             set portal "[[PLUM-FULL]]" ;;         next ;;     end
+@before config system switch-interface
+@after end
+    edit "[[PLUM-SWI]]" ;;         set vdom "root" ;;         set member "port4" ;;     next
+@before config system sdwan
+@after end
+    config health-check ;;         edit "[[PLUM-HC]]" ;;             set server "8.8.8.8" ;;             set members 1 ;;         next ;;     end
+    config service ;;         edit 1 ;;             set name "[[PLUM-SDW]]" ;;             set dst "[[PLUM-DST]]" ;;         next ;;     end
+@before config switch-controller managed-switch
+@after end
+    edit "[[S124EPTQ20001234]]" ;;         set name "[[PLUM-SW3]]" ;;         set fsw-wan1-peer "fortilink" ;;     next
+@before config wireless-controller wtp
+@after end
+    edit "[[FP231FTF20001234]]" ;;         set name "[[PLUM-AP3]]" ;;         set admin enable ;;     next
+@before
+date=2026-12-30 time=12:01:01 type="event" subtype="vpn" xauthuser="[[jkettle]]" vpntunnel="[[plum-vpn]]" remip=10.1.1.9
+date=2026-12-30 time=12:01:01 type="traffic" srcname="[[JANE-LAPTOP]]" policyname="[[PLUM-OUT]]" srcip=10.1.1.9
+date=2026-12-30 time=12:01:01 type="traffic" srcmac="00:11:22:33:44:55" poluuid="8c3b1f2a-4d5e-51ee-9a7b-0c1d2e3f4a5b" srcip=10.1.1.9
+config system settings ;;     set gui-wireless-controller disable ;;     set opmode nat ;; end
+config system session-ttl ;;     set default 3600 ;; end
+config firewall internet-service-name ;;     edit "Google-Other" ;;         set internet-service-id 65536 ;;     next ;; end
+config system object-tagging ;;     edit "default" ;;     next ;; end
+config log null-device setting ;;     set status disable ;; end
+config system federated-upgrade ;;     set status disabled ;; end
+config system fortiguard ;;     set protocol udp ;;     set port 8888 ;;     set sdns-server-ip "8.8.8.8" ;; end
+config system ike ;;     set embryonic-limit 1000 ;;     config dh-group-1 ;;         set mode software ;;     end ;; end
+config vpn ssl settings ;;     set tunnel-ip-pools "SSLVPN_TUNNEL_ADDR1" ;;     set port 10443 ;;     set source-interface "wan1" ;; end
+config firewall ssl setting ;;     set proxy-connect-timeout 30 ;; end
+config voip profile ;;     edit "default" ;;         config sip ;;             set strict-register enable ;;         end ;;     next ;; end
+config system lldp network-policy ;;     edit "default" ;;     next ;; end
+config router ospf ;;     set router-id 10.1.1.1 ;;     config network ;;         edit 1 ;;             set prefix 10.1.1.0 255.255.255.0 ;;         next ;;     end ;; end
+Routing table for VRF=0 ;; S*      0.0.0.0/0 [10/0] via 10.1.1.9, wan1, [1/0]
+session info: proto=6 proto_state=01 duration=77 expire=3522 timeout=3600 flags=00000000 socktype=0
+id=20085 trace_id=1 func=print_pkt_detail line=5870 msg="vd-root:0 received a packet(proto=1, 10.1.1.9:1->8.8.8.8:2048) tun_id=0.0.0.0 from port1."
+## --- Third batch: written after the second round of fixes ---
+@before
+config system admin ;;     edit "x" ;;         set password "{{}}" ;;         set password-expire 2027-01-01 00:00:00 ;;     next ;; end
+config user radius ;;     edit "R" ;;         set server "10.1.1.9" ;;         set secret "{{}}" ;;         set nas-ip 10.1.1.1 ;;     next ;; end
+config user ldap ;;     edit "L" ;;         set type regular ;;         set password "{{}}" ;;     next ;; end
+config vpn ipsec phase1 ;;     edit "P" ;;         set psksecret {{}} ;;     next ;; end
+config vpn ipsec phase1-interface ;;     edit "P" ;;         set xauthtype client ;;         set authusr "x" ;;         set authpasswd "{{}}" ;;     next ;; end
+config system ha ;;     set group-name "x" ;;     set mode a-a ;;     set password "{{}}" ;; end
+config wireless-controller vap ;;     edit "V" ;;         set security wpa3-sae-transition ;;         set passphrase "{{}}" ;;         set sae-password "{{}}" ;;     next ;; end
+config system snmp community ;;     edit 7 ;;         set name "{{}}" ;;         set status enable ;;     next ;; end
+config system snmp user ;;     edit "x" ;;         set auth-proto sha256 ;;         set auth-pwd "{{}}" ;;     next ;; end
+config system sdn-connector ;;     edit "x" ;;         set type vmware-nsx ;;         set username "x" ;;         set password "{{}}" ;;     next ;; end
+config system sdn-connector ;;     edit "x" ;;         set type gcp ;;         set service-account "x" ;;         set private-key "{{}}" ;;     next ;; end
+config system automation-action ;;     edit "x" ;;         set action-type webhook ;;         set uri "discord.example/api/webhooks/7777/{{}}" ;;     next ;; end
+config system automation-action ;;     edit "x" ;;         set action-type webhook ;;         set headers "PRIVATE-TOKEN:{{}}" ;;     next ;; end
+config system automation-action ;;     edit "x" ;;         set action-type webhook ;;         config http-headers ;;             edit 1 ;;                 set key "X-Auth" ;;                 set value "{{}}" ;;             next ;;         end ;;     next ;; end
+config system automation-action ;;     edit "x" ;;         set action-type webhook ;;         set http-body "{\"text\":\"x\",\"apikey\":\"{{}}\"}" ;;     next ;; end
+config system external-resource ;;     edit "x" ;;         set resource "https://feeds.plum.example/x?auth_key={{}}&v=2" ;;     next ;; end
+config system external-resource ;;     edit "x" ;;         set resource "https://kettle:{{}}@feeds.plum.example/x" ;;     next ;; end
+config router bgp ;;     config neighbor ;;         edit "10.1.1.9" ;;             set password "{{}}" ;;             set remote-as 65078 ;;         next ;;     end ;; end
+config router ospf ;;     config ospf-interface ;;         edit "x" ;;             set authentication md5 ;;             set md5-key 7 "{{}}" ;;         next ;;     end ;; end
+config router rip ;;     config interface ;;         edit "x" ;;             set auth-mode text ;;             set auth-string "{{}}" ;;         next ;;     end ;; end
+config system fsso-polling ;;     set status enable ;;     set auth-password {{}} ;; end
+config system email-server ;;     set authenticate enable ;;     set username "x" ;;     set password "{{}}" ;; end
+config user fsso ;;     edit "x" ;;         set password "{{}}" ;;         set password2 "{{}}" ;;     next ;; end
+config user fsso-polling ;;     edit 1 ;;         set user "x" ;;         set password "{{}}" ;;     next ;; end
+config vpn certificate ca ;; end ;; config vpn certificate setting ;; end ;; config vpn certificate local ;;     edit "x" ;;         set password "{{}}" ;;     next ;; end
+config log fortianalyzer setting ;;     set status enable ;;     set preshared-key "{{}}" ;; end
+config log syslogd setting ;;     set status enable ;;     set server "10.1.1.9" ;;     set comment "auth is {{}}" ;; end
+execute restore config ftp x.cfg 10.1.1.9 kettle {{}}
+diagnose test authserver tacacs+ T kettle {{}}
+ike 0:P: psk {{}}
+2026-12-30 12:01:01 user=kettle action="login" reason="passwd_invalid" ui="https(10.1.1.9)" password="{{}}"
+config firewall policy ;;     edit 77 ;;         set name "[[KETTLE-IN]]" ;;         set dstaddr "[[KETTLE-VIP]]" ;;     next ;; end
+config firewall vipgrp ;;     edit "[[KETTLE-VG]]" ;;         set interface "wan1" ;;         set member "[[KETTLE-VIP]]" ;;     next ;; end
+config firewall ippool ;;     edit "[[KETTLE-POOL]]" ;;         set startip 10.1.7.1 ;;     next ;; end
+config firewall shaper traffic-shaper ;;     edit "[[KETTLE-SHAPE]]" ;;         set maximum-bandwidth 1000 ;;     next ;; end
+config firewall policy ;;     edit 77 ;;         set traffic-shaper "[[KETTLE-SHAPE]]" ;;     next ;; end
+config firewall address ;;     edit "x" ;;         set associated-interface "[[KETTLE-LAN]]" ;;     next ;; end
+config user group ;;     edit "x" ;;         config match ;;             edit 1 ;;                 set server-name "[[KETTLE-AD]]" ;;                 set group-name "CN=[[Kettle-VPN]],DC=[[kettle]],DC=example" ;;             next ;;         end ;;     next ;; end
+config system interface ;;     edit "[[ssl.kettle]]" ;;         set vdom "root" ;;     next ;; end
+config system interface ;;     edit "agg1" ;;         set type aggregate ;;         set member "port1" "port2" ;;     next ;; end
+config firewall policy ;;     edit 5 ;;         set status disable ;;         set internet-service enable ;;         set internet-service-name "Google-Other" ;;     next ;; end
+config firewall local-in-policy ;;     edit 1 ;;         set intf "wan1" ;;         set srcaddr "all" ;;         set action deny ;;     next ;; end
+config system settings ;;     set central-nat enable ;; end
+config router policy ;;     edit 1 ;;         set input-device "port1" ;;         set protocol 6 ;;         set gateway 10.1.1.9 ;;     next ;; end
+config system accprofile ;;     edit "prof_admin" ;;         set secfabgrp read-write ;;         set vpngrp read-write ;;     next ;; end
+config authentication setting ;;     set captive-portal-port 7830 ;; end
+config system probe-response ;;     set mode none ;; end
+FortiGate-60F # get system performance status ;; CPU states: 1% user 0% system 0% nice 99% idle
+name: x ;; phase1-interface ver: 2 ;; proxyid_num: 1 ;; bound_if=5 lgwy=static/1 tun=intf mode=auto/1 encap=none/552

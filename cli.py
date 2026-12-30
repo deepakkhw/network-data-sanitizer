@@ -28,7 +28,7 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
-from sanitizer import MODES, SanitizationResult, build_audit_receipt, sanitize_bundle
+from sanitizer import MODES, WHOLE_FILE, SanitizationResult, build_audit_receipt, sanitize_bundle
 
 # UTF-32 must come first: its little-endian mark starts with the UTF-16 one
 _BOMS = (
@@ -152,7 +152,8 @@ def build_parser() -> argparse.ArgumentParser:
         type=_override_arg,
         dest="overrides",
         metavar="FILE:LINE",
-        help="Accept one flagged line after reviewing it, e.g. file_1:42 (repeatable, recorded in the receipt).",
+        help="Accept one flagged line after reviewing it, e.g. file_1:42 (repeatable, recorded in the receipt). "
+        "file_1:0 accepts the risk of a file from an unsupported vendor.",
     )
     san.add_argument(
         "--include-ai-note",
@@ -226,13 +227,15 @@ def _run_sanitize(args: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
             for finding in pending:
+                place = f"{finding.file_label}:{finding.line_number}" + (" (whole file)" if finding.line_number == WHOLE_FILE else "")
                 print(
-                    f"  - {finding.file_label}:{finding.line_number} [{finding.finding_type}] {finding.detail}",
+                    f"  - {place} [{finding.finding_type}] {finding.detail}",
                     file=sys.stderr,
                 )
             print(
                 "Check these line numbers in the original files. Fix the input or use --sensitive-word, "
-                "or accept a reviewed line with --override FILE:LINE.",
+                "or accept a reviewed line with --override FILE:LINE. Line 0 stands for the whole file: "
+                "accept it only after you have read all of the output that the web page shows.",
                 file=sys.stderr,
             )
             return 2

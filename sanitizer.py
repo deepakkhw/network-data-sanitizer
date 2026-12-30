@@ -5,6 +5,8 @@ Supported MVP vendors:
   - FortiGate ("fortigate")
   - Extreme EXOS ("exos")
 
+Other vendors are recognised only so that their export can be blocked (UNSUPPORTED_VENDORS).
+
 Standard mode changes network prefixes while keeping the last IPv4 octet
 unchanged. Private prefixes go through a keyed prefix-preserving permutation,
 so a /24 stays inside its /20 and its /16. No outbound network calls, no LLM calls, and no disk persistence.
@@ -53,6 +55,18 @@ AI_ANSWER_DISCLAIMER = (
     "DISCLAIMER: AI-generated answers are suggestions only. Always verify "
     "commands, addresses, and logic against real devices before applying changes."
 )
+
+SUPPORTED_VENDORS = ("cisco_ios", "fortigate", "exos")
+# Recognised, but without rules of their own: the export stays blocked until the user accepts the risk
+UNSUPPORTED_VENDORS = {
+    "cisco_nxos": "Cisco NX-OS",
+    "cisco_asa": "Cisco ASA/FTD",
+    "cisco_iosxr": "Cisco IOS XR",
+    "junos": "Juniper Junos",
+    "unknown": "an unrecognized vendor",
+}
+# Whose rules still catch most of an unsupported vendor's syntax (the rest get every rule)
+_RULE_FAMILY = {"cisco_nxos": "cisco_ios", "cisco_asa": "cisco_ios", "cisco_iosxr": "cisco_ios", "junos": "unknown"}
 
 DEFAULT_COMMUNITIES = frozenset({"public", "private"})
 
@@ -223,6 +237,9 @@ def _is_salted_or_encrypted(val: str) -> bool:
     # Cisco type 4/5/8/9, Linux MD5/SHA-256/SHA-512 crypt, EXOS encrypted
     if re.match(r"^\$(?:1|5|6|8|9|14|2a|2b|2y)\$", stripped):
         return True
+    # NX-OS localized SNMPv3 key
+    if re.fullmatch(r"0x[0-9A-Fa-f]{32,}", stripped):
+        return True
     return False
 
 
@@ -275,6 +292,9 @@ class UnchangedRecord:
     line_number: int
     value_type: str
     value: str
+
+
+WHOLE_FILE = 0  # line number of a finding about the file itself, not about one line
 
 
 @dataclass
@@ -727,6 +747,52 @@ def _maybe_exos(text: str) -> bool:
     return "extremexos" in low or "# module " in low or any(_starts_a_line(rx, low) for rx in _EXOS_LINE_RES)
 
 
+# Signs of the vendors that look like Cisco IOS but are not supported. Each one must be
+# something IOS / IOS-XE never prints at that position, because a match blocks the export.
+_UNSUPPORTED_SIGNS: Tuple[Tuple[str, "re.Pattern[str]"], ...] = (
+    ("cisco_asa", re.compile(
+        r"^(?:ASA|NGFW|PIX) Version \d|^: Saved\s*$|^\s+nameif \S|^\s+security-level \d|^same-security-traffic "
+        r"|^tunnel-group \S+ (?:type|\S*-attributes)|^access-list \S+ extended |^access-group \S+ (?:in|out|global)\b"
+        r"|^object network |^aaa-server \S|^failover (?:lan|key|link|interface|ipsec)\b|%(?:ASA|FTD|PIX)-(?:\S+-)?\d-\d+", re.MULTILINE)),
+    ("cisco_nxos", re.compile(
+        r"^!Command: show |^version \d+\.\d+\(\d+\w*\)(?:\S|\s+Bios)|^\s*boot nxos |^vpc domain \d|^vdc \S+ id \d|^interface mgmt0\b"
+        r"|^feature (?:bgp|ospf|ospfv3|eigrp|isis|pim|vpc|lacp|lldp|interface-vlan|hsrp|vrrp|vn-segment-vlan-based|nv overlay|tacacs\+"
+        r"|ssh|telnet|nxapi|bash-shell|dhcp|udld|bfd|pbr|netflow|sflow|private-vlan|port-security|scp-server|sftp-server|fabric forwarding"
+        r"|netconf|restconf|grpc|fcoe|npiv|privilege|telemetry)\s*$"
+        r"|^\s*username \S+ .*\brole (?:network|vdc)-\w|^\s*snmp-server user \S.*\blocalized\w*key\b"
+        r"|%\$ VDC-\d+ %\$|^(?:<\d+>)?\d{4} [A-Z][a-z]{2} +\d+ [\d:.]+ \S+ %", re.MULTILINE)),
+    ("cisco_iosxr", re.compile(
+        r"^!! IOS XR |^\s*interface (?:preconfigure )?(?:Bundle-Ether|TenGigE|FortyGigE|MgmtEth)\d|^\s+ipv4 address \d|^ipv4 access-list \S"
+        r"|^(?:prefix|community|as-path|extcommunity)-set \S|^end-(?:policy|set)\s*$|^router static\s*$|^taskgroup \S"
+        r"|(?:^|\s)RP/\d+/\S+/CPU\d+:", re.MULTILINE)),
+    ("junos", re.compile(
+        r"^\s*(?:set|delete|deactivate) (?:system|interfaces|protocols|routing-options|policy-options|security|firewall|vlans"
+        r"|routing-instances|snmp|groups|chassis|class-of-service|access|applications|switch-options|forwarding-options|event-options) [\w<]"
+        r"|^\s*(?:system|interfaces|protocols|routing-options|policy-options|security|firewall|vlans|routing-instances|snmp|groups"
+        r"|chassis|class-of-service|applications|forwarding-options|event-options) \{\s*$"
+        r"|^## Last (?:commit|changed): |^Junos: \d|^\s*host-name \S+;", re.MULTILINE)),
+)
+# Software banners count only outside neighbour tables, where they describe another device
+_UNSUPPORTED_BANNERS = (
+    ("cisco_nxos", "Cisco Nexus Operating System"),
+    ("cisco_asa", "Cisco Adaptive Security Appliance Software"),
+    ("cisco_asa", "Cisco Firepower Threat Defense"),
+    ("cisco_iosxr", "Cisco IOS XR Software"),
+)
+_NEIGHBOUR_TABLE_RE = re.compile(r"^\s*(?:Device ID|System Description|Version ?:\s*$|Chassis id)", re.MULTILINE | re.IGNORECASE)
+
+
+def _unsupported_vendor(text: str) -> Optional[str]:
+    """The unsupported vendor this text comes from, or None."""
+    for vendor, rx in _UNSUPPORTED_SIGNS:
+        if rx.search(text):
+            return vendor
+    for vendor, banner in _UNSUPPORTED_BANNERS:
+        if banner in text and re.search(rf"^{banner}", text, re.MULTILINE) and not _NEIGHBOUR_TABLE_RE.search(text):
+            return vendor
+    return None
+
+
 def detect_vendor(text: str) -> str:
     """Detect network vendor from configuration, CLI output or syslog."""
     if _maybe_fortigate(text) and re.search(
@@ -743,6 +809,9 @@ def detect_vendor(text: str) -> str:
         re.MULTILINE | re.IGNORECASE,
     ):
         return "exos"
+    other = _unsupported_vendor(text.replace("\r\n", "\n") if "\r" in text else text)
+    if other:
+        return other
     if re.search(
         r"^\s*(?:hostname\s+\S+|interface\s+(?:GigabitEthernet|FastEthernet|TenGigabitEthernet|TwentyFiveGigE|FortyGigabitEthernet|HundredGigE|Ethernet|Serial|Loopback|Vlan|Port-channel|Tunnel|Virtual-Template|BDI|Dialer|Null|(?:Gi|Te|Fa|Lo|Po|Tu|Vl)\d)"
         r"|router\s+(?:bgp|ospf|eigrp|isis|rip)|snmp-server\s+|enable\s+(?:secret|password)|ip\s+(?:access-list|route|prefix-list)\s+|access-list\s+\d+|route-map\s+\S+\s+(?:permit|deny)"
@@ -767,6 +836,7 @@ class _FileWorkingState:
     def __init__(self, label: str, text: str, vendor: str) -> None:
         self.label = label
         self.vendor = vendor
+        self.family = _RULE_FAMILY.get(vendor, vendor)  # decides which rules apply
         self.sha256 = hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()
         clean = text.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
         self.lines: List[str] = clean.split("\n")
@@ -784,7 +854,7 @@ class _FileWorkingState:
 
     def speaks(self, vendor: str) -> bool:
         """Unknown files get every vendor's rules: over-masking beats leaking."""
-        return self.vendor in (vendor, "unknown")
+        return self.family in (vendor, "unknown")
 
 
 class _Run:
@@ -846,6 +916,9 @@ def _splice(m: "re.Match[str]", group: str, new: str) -> str:
     return whole[: m.start(group) - base] + new + whole[m.end(group) - base :]
 
 
+_ALNUM_RE = re.compile(r"[A-Za-z0-9]")
+
+
 def _requote(raw: str, new: str) -> str:
     """Keep the quoting style of the source text around a replacement."""
     if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in "\"'":
@@ -862,6 +935,8 @@ _REST = r"(?P<s>\S.*?)(?=\s*$)"  # value that runs to the end of the line
 _E = r"(?:(?P<e>\d)\s+)?"  # Cisco encryption type digit
 _X = r"(?:(?P<x>encrypted)\s+)?"  # EXOS "encrypted" keyword
 _P = r"^(?:\s*[^\s#>]+[#>])?\s*(?:no\s+|do\s+|default\s+)?"  # optional CLI prompt
+
+_SECRET_WORD = r"(?:pass|pw|pwd|secret|key|token|cred|communit|psk|auth)"  # part of a variable's name
 
 SecretRule = Tuple[str, "re.Pattern[str]", str]
 
@@ -880,6 +955,9 @@ _CISCO_SECRETS = _rules(
      r"(?:\s+(?:224|256|384|512))?\s+" + _V, "secret_snmpv3_auth"),
     ("snmp-server", r"\bsnmp-server\s+user\s.*?\bv3\s+(?:(?P<x>encrypted)\s+)?.*?\bpriv\s+(?:3?des\S*|aes\S*)"
      r"(?:\s+(?:128|192|256))?\s+" + _V, "secret_snmpv3_priv"),
+    # NX-OS writes no "v3"
+    ("snmp-server", r"\bsnmp-server\s+user\s(?!.*\bv3\b).*?\bauth\s+(?:md5|sha\S*)\s+" + _V, "secret_snmpv3_auth"),
+    ("snmp-server", r"\bsnmp-server\s+user\s(?!.*\bv3\b).*?\bpriv\s+(?:(?:3?des|aes)\S*\s+)?" + _V, "secret_snmpv3_priv"),
     ("enable", r"\benable\s+(?:algorithm-type\s+\S+\s+)?(?:secret|password)\s+(?:level\s+\d+\s+)?" + _E + _REST,
      "secret_enable"),
     ("username", r"\busername\s+\S+\s+(?:.*?\s)?(?:secret|password)\s+" + _E + _REST, "secret_password"),
@@ -891,24 +969,48 @@ _CISCO_SECRETS = _rules(
     ("-password", r"\b(?:area|domain)-password\s+" + _E + _V, "secret_isis_password"),
     ("vtp", r"\bvtp\s+password\s+(?:hidden\s+)?" + _V, "secret_vtp_password"),
     ("config-key", r"\bconfig-key\s+password-encrypt(?:ion)?\s+" + _V, "secret_key"),
+    ("config-key", r"\bconfig-key\s+newpass\s+" + _V, "secret_key"),
+    ("oldpass", r"\bconfig-key\s.*?\soldpass\s+" + _V, "secret_key"),
     ("-server", r"\b(?:tacacs|radius)-server\s+(?:.*?\s)?key\s+" + _E + _REST, "secret_key"),
     ("server-private", r"\bserver-private\s.*?\skey\s+" + _E + _REST, "secret_key"),
     ("md5 key-string", r"\bmd5\s+key-string\s+" + _E + _V, "secret_key"),
     ("key-string", r"(?<!md5 )\bkey-string\s+" + _E + _REST, "secret_key"),
+    ("community-map", r"\bcommunity-map\s+" + _V, "secret_snmp_community"),
+    ("hmac-sha-256", r"\bauthentication\s+mode\s+hmac-sha-256\s+" + _E + _V, "secret_routing_auth"),
+    ("pre-share key", r"\bpre-share\s+key\s+" + _E + _REST, "secret_psk"),
+    ("group", r"^\s*group\s+\S+\s+key\s+" + _E + _V, "secret_psk"),
+    ("profile create", r"\bprofile\s+create\s+\d+\s+\S+\s+(?:chap|pap\S*)\s+\S+\s+" + _V, "secret_ppp_password"),
+    ("server-key", r"\bserver-key\s+" + _E + _REST, "secret_key"),
+    ("map-server", r"\bmap-server\s.*?\skey\s+" + _E + _V, "secret_key"),
+    ("pac key", r"\bpac\s+key\s+" + _E + _V, "secret_key"),
+    ("sap pmk", r"\bsap\s+pmk\s+" + _V, "secret_key"),
+    ("cts", r"\bcts\s+(?:credentials\s+id\s+\S+|sxp\s+default)\s+password\s+" + _E + _V, "secret_password"),
+    ("mpls ldp", r"\bmpls\s+ldp\s+(?:neighbor\s.*?\s)?password\s+(?:option\s+\d+\s+for\s+\S+\s+|fallback\s+)?"
+     r"(?!(?:required|rollover|option|fallback)\b)" + _E + _V, "secret_password"),
+    ("server password", r"\bmanagement\s+server\s+password\s+" + _E + _V, "secret_password"),
+    ("request password", r"\bconnection\s+request\s+password\s+" + _E + _V, "secret_password"),
+    ("license smart", r"\blicense\s+smart\s+(?:(?:register|trust)\s+)?(?:idtoken|token)\s+" + _V, "secret_api_token"),
+    ("crypto", r"\bcrypto\s+(?:pki|ca|key)\s+(?:export|import)\s.*?\s(?:password|3des|des|aes)\s+" + _V, "secret_password"),
+    ("crypto", r"\bcrypto\s+(?:pki|ca|key)\s+(?:export|import)\s.*?\spem\s+(?:usage-keys\s+)?(?:terminal|url\s+\S+)\s+"
+     r"(?:exportable\s+)?(?!(?:password|3des|des|aes|exportable)\b)" + _V, "secret_password"),
+    ("environment", r"\bevent\s+manager\s+environment\s+(?=\S*" + _SECRET_WORD + r")\S+\s+" + _REST, "secret_password"),
+    ("action", r"^\s*action\s+\S+\s+set\s+(?=\S*" + _SECRET_WORD + r")\S+\s+" + _V, "secret_password"),
+    ("mail server", r"\bmail\s+server\s+\"[^\":@]+:(?P<s>[^\"]+)@", "secret_password"),
     ("key", _P + r"(?-i:key)\s+(?!chain\b|config-key\b|\d+\s*$)" + _E + _REST, "secret_key"),
     ("password", _P + r"(?-i:password)\s+(?!encryption\b)" + _E + _REST, "secret_password"),
     ("secret", _P + r"(?-i:secret)\s+" + _E + _REST, "secret_password"),
     ("authentication", r"\b(?:standby|vrrp|glbp)\s+(?:\d+\s+)?authentication\s+(?:text\s+)?(?!(?:md5|text)\b)" + _V,
      "secret_fhrp_auth"),
     ("nhrp", r"\bip(?:v6)?\s+nhrp\s+authentication\s+" + _V, "secret_nhrp_auth"),
-    ("ppp", r"\bppp\s+(?:chap|pap)\s+.*?\bpassword\s+" + _E + _V, "secret_ppp_password"),
+    ("ppp", r"\bppp\s+(?:chap|pap|eap)\s+.*?\bpassword\s+" + _E + _V, "secret_ppp_password"),
     ("wpa", r"\bwpa-psk\s+(?:ascii|hex)\s+" + _E + _V, "secret_psk"),
     ("set-key", r"\bset-key\s+(?:ascii|hex)\s+" + _E + _V, "secret_psk"),
     ("crypto", r"\bcrypto\s+(?:isakmp|ikev2)\s+key\s+" + _E + _V, "secret_psk"),
     ("pre-shared-key", r"\bpre-shared-key\s+(?:address|hostname)\s.*?\bkey\s+" + _E + _REST, "secret_psk"),
     ("pre-shared-key", r"\bpre-shared-key\s+(?:(?:local|remote)\s+)?(?:hex\s+)?(?!(?:address|hostname|local|remote|hex)\s)"
      + _E + _REST, "secret_psk"),
-    ("spi", r"\bipsec\s+spi\s+\d+\s+(?:esp\s+\S+\s+(?:(?:128|192|256)\s+)?)?(?:md5|sha1)\s+" + _E + _V, "secret_key"),
+    ("spi", r"\bipsec\s+spi\s+\d+\s+esp\s+(?!null\b)\S+\s+(?:(?:128|192|256)\s+)?(?!(?:md5|sha1)\b)" + _E + _V, "secret_key"),
+    ("spi", r"\bipsec\s+spi\s+\d+\s+(?:esp\s+\S+\s+(?:(?:128|192|256)\s+)?(?:(?:\d\s+)?<\S+>\s+)?)?(?:md5|sha1)\s+" + _E + _V, "secret_key"),
     ("ftp", r"\bftp\s+password\s+" + _E + _V, "secret_password"),
     ("http", r"\bhttp\s+client\s+password\s+" + _E + _V, "secret_password"),
     ("api", _P + r"api[-_](?:key|token)\s+" + _V, "secret_api_token"),
@@ -922,6 +1024,7 @@ _EXOS_SECRETS = _rules(
     ("snmpv3", r"\bsnmpv3\s+add\s+community\s.*?\sname\s+" + _ENC_MARK + _V, "secret_snmp_community"),
     ("snmp", r"\bsnmp\s+(?:add|delete)\s+community\s+(?:readonly|readwrite)\s+" + _ENC_MARK + _V,
      "secret_snmp_community"),
+    ("trapreceiver", r"\btrapreceiver\s+\S+\s+community\s+" + _ENC_MARK + _V, "secret_snmp_community"),
     ("snmpv3", r"\bsnmpv3\s+add\s+user\s.*?\sauthentication\s+(?:md5|sha\S*)\s+" + _ENC_MARK + _V,
      "secret_snmpv3_auth"),
     ("snmpv3", r"\bsnmpv3\s+add\s+user\s.*?\sprivacy\s+(?:(?:3?des|aes)\S*\s+)?(?:(?:128|192|256)\s+)?"
@@ -930,12 +1033,22 @@ _EXOS_SECRETS = _rules(
     ("create account", r"\bcreate\s+account\s+\S+\s+(?:\"[^\"]*\"|\S+)\s+" + _X + _V, "secret_account_password"),
     ("configure account", r"\bconfigure\s+account\s+(?:\"[^\"]*\"|\S+)\s+(?:password\s+)?" + _X
      + r"(?!(?:password|password-policy|encrypted|add|delete)\b)" + _V, "secret_account_password"),
-    ("local-user", r"\bnetlogin\s+local-user\s+(?:\"[^\"]*\"|\S+)\s+" + _X
+    ("local-user", r"\bnetlogin\s+local-user\s+(?:\"[^\"]*\"|\S+)\s+(?:password\s+)?" + _X
      + r"(?!(?:vlan-vsa|security-profile|encrypted)\b)" + _V, "secret_account_password"),
+    ("privkey", r"\bssl\s+privkey\s+" + _X + r"passphrase\s+" + _V, "secret_password"),
+    ("shared-key", r"\beaps\s+\S+\s+shared-key\s+" + _X + _V, "secret_key"),
+    ("msdp", r"\bmsdp\s+peer\s+\S+\s+password\s+" + _X + r"(?!none\b)" + _V, "secret_password"),
     ("bgp", r"\bbgp\s+(?:neighbor|peer-group)\s+\S+\s+password\s+" + _X + r"(?!none\b)" + _V, "secret_bgp_md5"),
     ("authentication", r"\b(?:ospf|ospfv3|vrrp|rip|isis)\b.*?\bauthentication\s+(?:(?:encrypted\s+)?)"
      r"(?:simple-password|md5\s+\d+)\s+" + _X + _V, "secret_routing_auth"),
-    ("isis", r"\bisis\b.*?\bpassword\s+" + _X + _V, "secret_isis_password"),
+    # "simple" and "hmac-md5" name the method; the value comes after them
+    ("isis", r"\bisis\b.*?\bpassword\s+(?:vlan\s+\S+\s+)?(?!none\b)" + _X + r"(?:(?:simple|hmac-md5|md5)\s+)?" + r"(?:encrypted\s+)?"
+     + _V, "secret_isis_password"),
+    ("mac-list", r"\bnetlogin\s+(?:add\s+)?mac-list\s+\S+\s+(?:\d{1,2}\s+)?" + _X + r"(?!(?:ports|\d{1,2}\s*$))" + _V,
+     "secret_account_password"),
+    ("bind-user", r"\bbind-user\s+(?:\"[^\"]*\"|(?!anonymous\b)\S+)\s+(?:password\s+)?" + _X + _V, "secret_password"),
+    ("failsafe-account", r"\bconfigure\s+failsafe-account\s+" + _X + r"(?!(?:deny|permit)\b)" + _V, "secret_account_password"),
+    ("encrypted-auth", r"\b(?P<x>encrypted-auth)\s+" + _V, "secret_password"),
     ("ntp key", r"\bs?ntp\s+key\s+\d+\s+(?:md5|sha\S*)\s+" + _X + _V, "secret_ntp_key"),
     ("cak", r"\bcak\s+" + _X + _V, "secret_key"),
 )
@@ -943,13 +1056,38 @@ _EXOS_SECRETS = _rules(
 _FGT_ENC_RE = re.compile(r"(?P<s>\bENC\s+[^\s\"]+)")
 _FGT_SECRETS = _rules(
     ("set", r"\bset\s+(?:[\w-]*(?:password|passwd|secret|psk|pwd|passphrase|-token|api-key|private-key"
-     r"|shared-key|authkey|enckey|auth-key|access-key|secret-key|wep-key|key-string)\d?|key|token|md5-key)\s+"
+     r"|shared-key|authkey|enckey|auth-key|access-key|secret-key|wep-key|key-string"
+     r"|ddns-key|secondary-key|tertiary-key|fixed-key|enc-key|authentication-key|activation-code|-pin)\d?"
+     r"|key|token|md5-key|keytab|auth-string|auth-password-l[12]|psksecret-remote)\s+"
      r"(?:\d+\s+(?=\S))?(?!(?:enable|disable)\b)" + _V, "secret_fortigate"),
 )
+_FGT_SECRETS += _rules(
+    # Name:value headers of a webhook; the harmless ones stay readable
+    ("headers", r"\bset\s+(?:http-)?headers\s+\"?(?!(?:content-type|accept|user-agent|host|connection)\s*:)[\w\-]+\s*:\s*"
+     r"(?:(?:basic|bearer|token|apikey)\s+)?(?P<s>[^\s\";]+)", "secret_api_token"),
+    ("exec", r"\bexec(?:ute)?\s+(?:backup|restore)\s+\S+\s+s?ftp\s+\S+\s+\S+\s+\S+\s+" + _V, "secret_password"),
+    ("exec", r"\bexec(?:ute)?\s+(?:backup|restore|vpn\s+certificate\s+\S+)\s+\S+\s+tftp\s+\S+\s+\S+\s+" + _V, "secret_password"),
+    ("radius-direct", r"\bauthserver\s+radius-direct\s+\S+\s+\d+\s+" + _V, "secret_shared_secret"),
+    ("authserver", r"\bauthserver\s+(?:radius\s+\S+\s+\S+|radius-direct\s+\S+\s+\d+\s+\S+\s+\S+|(?!radius)\S+\s+\S+)\s+\S+\s+" + _V, "secret_password"),
+)
+_FGT_HEADER_KEY_RE = re.compile(r"^\s*set\s+key\s+\"?(?P<n>[^\"\s]+)", re.IGNORECASE)
+_FGT_HEADER_VALUE_RE = re.compile(r"^\s*set\s+value\s+\"?(?:(?:basic|bearer|token|apikey)\s+)?(?P<s>[^\"]*[^\"\s])", re.IGNORECASE)
+_PLAIN_HEADERS = frozenset({"content-type", "accept", "user-agent", "host", "connection"})
 _FGT_NAME_RE = re.compile(r"^\s*set\s+name\s+" + _V, re.IGNORECASE)
 _FGT_COMMUNITY_RE = re.compile(r"^\s*set\s+community\s+" + _V, re.IGNORECASE)
 
 _GENERIC_SECRETS = _rules(
+    ("authorization", r"\bauthorization\b[\"']?\s*[:=]\s*[\"']?(?:basic|bearer|digest|token|apikey|negotiate)\s+"
+     r"(?P<s>[^\s\"',;]+)", "secret_api_token"),
+    ("=", r"[?&](?:[\w.\-]*(?:key|sig|signature|token|auth|secret|pass|passwd|pwd|credential)|code|sas)=(?P<s>[^&\s\"'#]+)",
+     "secret_url_password"),
+    # The whole path after a webhook's host or "hook" folder works like a password
+    ("hook", r"(?:https?://|(?<=[\"'\s]))(?:[^\s\"'/]*hook[^\s\"'/]*/|(?:[^\s\"'/]+/)+?[^\s\"'/]*hook[^\s\"'/]*/)"
+     r"(?P<s>[^\s\"'?]+)", "secret_url_password"),
+    ("securityname", r"\bcommunity\s+securityname\s*:\s*" + _V, "secret_snmp_community"),
+    ("/bot", r"/bot\d+:(?P<s>[\w\-]+)", "secret_url_password"),
+    ("curl", r"\bcurl\s(?:.*?\s)?(?-i:-u|--user)\s+[\"']?[^\s:\"']+:(?P<s>[^\s\"']+)", "secret_password"),
+    ("aaaa", r"\b(?:ssh-(?:rsa|dss|ed25519)|ecdsa-sha2-\S+|user-key\s+\S+)\s+(?P<s>(?-i:AAAA)[\w+/=]+)", "secret_key"),
     ("snmp", r"\bsnmp(?:walk|get|set|getnext|bulkwalk|bulkget|trap|inform|table|status|df|netstat)\b"
      r"(?:.*?\s)-c\s*" + _V, "secret_snmp_community"),
     ("snmp", r"\bsnmp(?:walk|get|set|getnext|bulkwalk|bulkget|trap|inform|table|status)\b(?:.*?\s)(?-i:-A)\s*" + _V,
@@ -963,6 +1101,8 @@ _GENERIC_SECRETS = _rules(
      r"(?P<s>\"[^\"]*\"|[^\s,;]+)", "secret_key_value"),
     ("bearer", r"\bbearer\s+(?P<s>[A-Za-z0-9._~+/=\-]{8,})", "secret_api_token"),
 )
+_GENERIC_HINTS = ("snmp", "community", "://", "bearer", "authorization", "hook", "/bot", "curl ", "aaaa")
+_URL_QUERY_RE = re.compile(r"[?&][\w.\-]+=")
 _KV_HINT_RE = re.compile(r"(?:pass|pwd|psk|secret|key|token)\w*\s*[=:]", re.IGNORECASE)
 
 
@@ -1103,6 +1243,26 @@ def _compute_fortigate_context(f: _FileWorkingState) -> None:
             in_quote = not in_quote
 
 
+_KEY_TABLE_RE = re.compile(r"^\s*Keyring\s+Hostname/Address\s+Preshared Key\s*$", re.IGNORECASE)
+_LAST_COLUMN_RE = re.compile(r"^\s*\S+\s+\S.*?\s{2,}(?P<s>\S+)\s*$")
+_EEM_CLI_RE = re.compile(r"^(\s*action\s+\S+\s+cli\s+command\s+\")((?:[^\"\\]|\\.)*)(\".*)$", re.IGNORECASE)
+# What an applet sends as a single word. Anything else on its own is an answer to a prompt, usually a password.
+_EEM_WORDS = tuple("""
+enable disable end exit configure write reload logout quit yes no confirm copy clear show debug undebug all terminal
+tclsh abort commit cancel default ping
+""".split())
+
+
+def _clean_eem_command(run: _Run, f: _FileWorkingState, idx: int, command: str, rules: List[SecretRule]) -> str:
+    """Clean the text inside `cli command "..."`, so that no rule swallows the closing quote."""
+    word = command.strip()
+    if " " in word or not _ALNUM_RE.search(word) or word.startswith("$") or (word.isdigit() and len(word) < 4):
+        return _apply_secret_rules(run, f, idx, command, command.lower(), rules)
+    if any(w.startswith(word.lower()) for w in _EEM_WORDS):
+        return command
+    return command.replace(word, _replace_secret(run, f, idx, word, "secret_password"))
+
+
 def _pass1_secrets(run: _Run, f: _FileWorkingState, words: List["re.Pattern[str]"], raw_words: List[str]) -> None:
     rules: List[SecretRule] = []
     if f.speaks("cisco_ios"):
@@ -1115,6 +1275,21 @@ def _pass1_secrets(run: _Run, f: _FileWorkingState, words: List["re.Pattern[str]
     rules = [r for r in rules if r[0] in seen]
     generic = [r for r in _GENERIC_SECRETS if r[0] in seen]
     word_lows = [w.lower() if w.isascii() else "" for w in raw_words]
+    in_key_table = False  # `show crypto isakmp key` prints the keys in its last column
+    header_name = ""  # FortiGate webhook: the header whose value comes next
+
+    def _remove_words(idx: int, new: str, plain: bool) -> str:
+        """Remove the user's sensitive words. Every line must go through here."""
+        for pat, word, word_low in zip(words, raw_words, word_lows):
+            if plain and word_low not in new.lower():
+                continue
+            if pat.search(new):
+                ph, _ = run.smap.get_or_create_secret_placeholder(word)
+                replaced = _sub_outside_placeholders(pat, ph, new)
+                if replaced != new:
+                    new = replaced
+                    run.change(f, idx, "secret_sensitive_word", None, ph)
+        return new
 
     for idx, line in enumerate(f.lines):
         if not line:
@@ -1136,33 +1311,46 @@ def _pass1_secrets(run: _Run, f: _FileWorkingState, words: List["re.Pattern[str]
             m = rx.match(new) if rx else None
             if m:
                 new = _splice(m, "s", _replace_secret(run, f, idx, m.group("s"), "secret_snmp_community")) + new[m.end() :]
+            if block == "http-headers":
+                m = _FGT_HEADER_KEY_RE.match(new)
+                if m:
+                    header_name = m.group("n").lower()
+                    f.lines[idx] = _remove_words(idx, new, plain)
+                    continue  # `set key` is the header's name here, not a key
+                m = _FGT_HEADER_VALUE_RE.match(new)
+                if m and header_name not in _PLAIN_HEADERS:
+                    new = _splice(m, "s", _replace_secret(run, f, idx, m.group("s"), "secret_api_token")) + new[m.end() :]
             if new is not line:
                 low = new.lower()
             new = _apply_secret_rules(run, f, idx, new, low, _FGT_SECRETS)
         if new is not line:
             low = new.lower()
+        if _KEY_TABLE_RE.match(new):
+            in_key_table = True
+        elif in_key_table:
+            m = _LAST_COLUMN_RE.match(new)
+            in_key_table = bool(m)
+            if m:
+                new = _splice(m, "s", _replace_secret(run, f, idx, m.group("s"), "secret_psk"))
+                low = new.lower()
+        if "cli" in low and f.speaks("cisco_ios"):
+            m = _EEM_CLI_RE.match(new)
+            if m:
+                new = m.group(1) + _clean_eem_command(run, f, idx, m.group(2), rules) + m.group(3)
+                low = new.lower()
         if rules:
             before = new
             new = _apply_secret_rules(run, f, idx, new, low, rules)
             if new is not before:
                 low = new.lower()
-        if ("snmp" in low or "community" in low or "://" in low or "bearer" in low
+        if (any(h in low for h in _GENERIC_HINTS) or ("=" in new and _URL_QUERY_RE.search(new))
                 or (("=" in new or ":" in new)
                     and (not plain or "pass" in low or "key" in low or "secret" in low or "token" in low
                          or "psk" in low or "pwd" in low)
                     and _KV_HINT_RE.search(new))):
             new = _apply_secret_rules(run, f, idx, new, low, generic)
 
-        for pat, word, word_low in zip(words, raw_words, word_lows):
-            if plain and word_low not in new.lower():
-                continue
-            if pat.search(new):
-                ph, _ = run.smap.get_or_create_secret_placeholder(word)
-                replaced = _sub_outside_placeholders(pat, ph, new)
-                if replaced != new:
-                    new = replaced
-                    run.change(f, idx, "secret_sensitive_word", None, ph)
-        f.lines[idx] = new
+        f.lines[idx] = _remove_words(idx, new, plain)
 
 
 def _sub_outside_placeholders(pat: "re.Pattern[str]", replacement: str, line: str) -> str:
@@ -1254,8 +1442,8 @@ def _is_free_text(value: str) -> bool:
 
 def _pass3a_descriptions(run: _Run, f: _FileWorkingState) -> None:
     """Mask descriptions, comments and banners (multi-line text becomes one token)."""
-    patterns = [rx for vendor, rxs in _DESC_RULES.items() if f.vendor == vendor for rx in rxs]
-    if f.vendor == "unknown":
+    patterns = [rx for vendor, rxs in _DESC_RULES.items() if f.family == vendor for rx in rxs]
+    if f.family == "unknown":
         # `!` and `#` comment markers are too ambiguous in unknown text
         patterns = _DESC_RULES["cisco_ios"][:3] + _DESC_RULES["fortigate"] + _DESC_RULES["exos"][:1]
 
@@ -1318,7 +1506,7 @@ def _pass3a_descriptions(run: _Run, f: _FileWorkingState) -> None:
                     _collapse(i, close, m.group(1), body, f.lines[close][q.start() :])
                     i += 1
                     continue
-        if f.vendor == "exos" and _EXOS_BANNER_OPEN_RE.match(line):
+        if f.family == "exos" and _EXOS_BANNER_OPEN_RE.match(line):
             end = i
             while end + 1 < len(f.lines) and f.lines[end + 1].strip():
                 end += 1
@@ -1431,7 +1619,7 @@ _CISCO_NAMES = _names(
     ("community-list", r"\bcommunity-list\s+(?:(?:standard|expanded)\s+)?" + _N, "ACL", "acl"),
     ("route-map", r"\broute-map\s+" + _N, "RMAP", "route_map"),
     ("object-group", r"\bobject-group\s+(?:(?:network|service|security|ip\s+(?:address|port)|v6-network)\s+)?" + _N, "OBJ", "object"),
-    ("class", _P + r"class(?:-map)?\s+(?:type\s+\S+\s+)?(?:match-(?:any|all)\s+)?(?!type\b|match-)" + _N, "OBJ", "object"),
+    ("class", _P + r"class(?:-map)?\s+(?:type\s+\S+\s+(?:subscriber\s+)?)?(?:match-(?:any|all)\s+)?(?!type\b|match-)" + _N, "OBJ", "object"),
     ("policy", r"\b(?:policy-map|service-policy)\s+(?:type\s+\S+(?:\s+(?:subscriber|control))?\s+)?(?:(?:input|output)\s+)?(?!(?:type|input|output)\b)" + _N, "POLICY", "policy"),
     ("key", r"\bkey[\s\-]chain\s+" + _N, "OBJ", "object"),
     ("crypto", r"\bcrypto\s+(?:dynamic-)?map\s+" + _N, "OBJ", "object"),
@@ -1454,10 +1642,22 @@ _CISCO_NAMES = _names(
     ("pool", r"\bip\s+nat\s+.*?\spool\s+" + _N, "OBJ", "object"),
     ("ip host", r"^\s*ip\s+host\s+(?:vrf\s+\S+\s+)?(?!vrf\b)" + _N, "NODE", "hostname"),
     ("ip route", r"^\s*ip\s+route\s.*?\sname\s+" + _N, "OBJ", "object"),
+    ("owner", r"^\s+owner\s+" + _N, "USER", "username"),
     ("flow", r"\bflow\s+(?:record|exporter|monitor)\s+" + _N, "OBJ", "object"),
     ("zone", r"\bzone(?:-pair|-member)?\s+security\s+" + _N, "OBJ", "object"),
     ("applet", r"\bmanager\s+applet\s+" + _N, "OBJ", "object"),
     ("access-map", r"\bvlan\s+access-map\s+" + _N, "ACL", "acl"),
+    ("ip nat", r"\bip\s+nat\s+\S+\s+source\s+list\s+" + _N, "ACL", "acl"),
+    ("parameter-map", r"\bparameter-map\s+type\s+\S+\s+" + _N, "OBJ", "object"),
+    ("template", _P + r"(?:source\s+)?template\s+(?!(?:peer-policy|peer-session|type)\b)" + _N, "OBJ", "object"),
+    ("template peer-", r"\btemplate\s+peer-\S+\s+" + _N, "OBJ", "object"),
+    ("device-tracking policy", r"\bdevice-tracking\s+policy\s+" + _N, "OBJ", "object"),
+    ("certificate map", r"\bcrypto\s+pki\s+certificate\s+map\s+" + _N, "OBJ", "object"),
+    ("tag", r"^\s+tag\s+(?!\d+\s*$)" + _N + r"\s*$", "OBJ", "object"),
+    ("wlan", r"^\s*wlan\s+(?!\d+\s*$)" + _N + r"(?=\s+(?:\d+|policy|shutdown)\b|\s*$)", "OBJ", "object"),
+    ("wlan", r"^\s*wlan\s+\S+\s+\d+\s+(?P<n>\S.*?)\s*$", "OBJ", "object"),
+    ("wlan", r"^\s*wlan\s+\S+\s+policy\s+" + _N, "OBJ", "object"),
+    ("wireless", r"\bwireless\s+(?:profile|tag)\s+\S+\s+" + _N, "OBJ", "object"),
     ("ssid", r"^\s*(?:dot11\s+)?ssid\s+" + _N, "OBJ", "object"),
     ("engineid", r"\bengineid\s+(?:local|remote\s+\S+(?:\s+udp-port\s+\d+)?)\s+" + _N, "SERIAL", "serial"),
 )
@@ -1481,21 +1681,35 @@ _EXOS_NAMES = _names(
     ("peer", r"\b(?:peer-group|mlag\s+peer)\s+" + _N, "OBJ", "object"),
     ("stpd", r"\bstpd\s+" + _N, "OBJ", "object"),
     ("create", r"\bcreate\s+(?:eaps|erps|meter|tunnel|upm\s+(?:profile|timer)|log\s+(?:filter|target)|ldap\s+domain|isis\s+area|identity-management\s+role|esrp|flow-redirect|private-vlan|vman|l2vpn\s+\S+)\s+(?:shared-key\s+)?" + _N, "OBJ", "object"),
+    ("vlan", r"\bconfigure\s+vlan\s+\S+\s+name\s+" + _N, "VLAN", "vlan_name"),
+    ("virtual-network", r"\bvirtual-network\s+(?!(?:add|delete)\b)" + _N, "OBJ", "object"),
+    ("eaps", r"\b(?:configure|enable|disable|delete)\s+eaps\s+(?!(?:shared-port|fast-convergence|config-warnings|cfm|counters)\b)" + _N, "OBJ", "object"),
+    ("filter", r"\blog\s.*?\sfilter\s+" + _N, "OBJ", "object"),
+    ("create", r"\bcreate\s+(?:mirror|bgp\s+evpn\s+instance|cfm\s+domain\s+\S+)\s+(?!to\b)" + _N, "OBJ", "object"),
+    (")", r"\((?:ssh|telnet|serial|web|xml)\)\s+(?P<n>[^\s:]+):", "USER", "username"),
+    ("organization", r"\borganization\s+" + _N, "OBJ", "object"),
+    ("common-name", r"\bcommon-name\s+" + _N, "NODE", "hostname"),
+    ("-", r"^\S[^:]{0,20}:\s*\d{6}-\d\d-\d\d\s+" + _N, "SERIAL", "serial"),  # show version: part number, then serial
     ("domain-suffix", r"\bdomain-suffix\s+" + _N, "DOMAIN", "domain"),
 )
 
 _GENERIC_NAMES = _names(
     ("user", r"\b(?:user|username|srcuser|dstuser|unauthuser|xauthuser|loginuser)\s*[=:]\s*" + _KVN, "USER", "username"),
+    ("for user", r"\bfor\s+user\s+(?!(?:interface|access|name|mode)\b)" + _KVN, "USER", "username"),
+    ("password for", r"\bpassword\s+for\s+(?:invalid\s+user\s+)?" + _KVN + r"(?=\s+from\b)", "USER", "username"),
     (" by ", r"\b(?:change|updated|configured)\b.*?\bby\s+(?!console\b|vty)" + _KVN, "USER", "username"),
     ("://", r"://(?P<n>[^/\s:@<]+)(?::[^@\s/]*)?@", "USER", "username"),
     ("-u", r"\bsnmp\w+\s.*?\s(?-i:-u)\s*" + _N, "USER", "username"),
     ("devname", r"\bdevname=" + _KVN, "NODE", "hostname"),
+    ("name=", r"\b(?:srcname|dstname)=" + _KVN, "NODE", "hostname"),
+    ("name=", r"\b(?:policyname|tunnelname)=" + _KVN, "OBJ", "object"),
+    ("vpntunnel", r"\bvpntunnel=" + _KVN, "OBJ", "object"),
     ("devid", r"\bdevid=" + _KVN, "SERIAL", "serial"),
     ("vd=", r"\bvd=" + _KVN, "OBJ", "object"),
-    ("name", r"\b(?:system|switch|host)\s?name\s*:\s*(?P<n>[A-Za-z][^\s(.,]*)", "NODE", "hostname"),
+    ("name", r"\b(?:system|switch|host|sys)\s?name\s*:\s*(?P<n>[A-Za-z][^\s(.,]*)", "NODE", "hostname"),
     ("device id", r"\bdevice\s+id\s*:\s*(?P<n>[A-Za-z][^\s(.,]*)", "NODE", "hostname"),
     ("s", r"^(?:\*\s*)?(?P<n>[A-Za-z][\w\-]*(?:\.(?!\d)[\w\-]+)*)(?:\.\d+)?\s*(?:\([\w\- ]+\))?\s*[#>$]\s*"
-     r"(?:show|sh|ping|traceroute|debug|diagnose|execute|terminal|configure|copy|clear)\b", "NODE", "hostname"),
+     r"(?:show|sh|ping|traceroute|debug|diagnose|execute|terminal|configure|copy|clear|get|config|exec|diag|exit|end)\b", "NODE", "hostname"),
 )
 _PROMPT_HINT_RE = re.compile(r"^[^\s].{0,80}[#>$]\s*[a-z]")
 
@@ -1511,6 +1725,7 @@ _FGT_REF_RE = re.compile(
     r"^(\s*set\s+(member|srcaddr6?|dstaddr6?|service|poolname|groups?|users?|srcintf|dstintf|interface|associated-interface"
     r"|device|vdom|phase1name|proxyid-src-name|ldap-server|radius-server|tacacs\+-server|authserver|usergroup|authusrgrp"
     r"|exclude-member|security-exempt-list|route-map-(?:in|out)|prefix-list-(?:in|out)|distribute-list-(?:in|out)"
+    r"|vpntunnel|traffic-shaper(?:-reverse)?|per-ip-shaper|server-name|[\w\-]+-profile|ips-sensor|application-list|dst|src"
     r"|match-ip-address|match-interface|servercert|ssl-certificate|group-name|ssid|sslvpn-portal|portal|certificate|schedule|server-cert)\s+)(.*)$",
     re.IGNORECASE,
 )
@@ -1530,10 +1745,11 @@ _LDAP_PART_RE = re.compile(r"\b(dc|cn|ou|o|uid)=([^,\"=]+)", re.IGNORECASE)
 _BUILTIN_NAMES = frozenset("""
 any all none always never default global root local console line enable login exec null management mgmt n/a unknown
 radius tacacs tacacs+ ldap krb5 if-authenticated is the for and to on has was are in out input output from with not
-vr-default vr-mgmt vr-control v1v2c_ro v1v2c_rw v1v2cnotifygroup v1v2cnotifyparam v1v2cnotifyfilter defaultuserview
-defaultadminview defaultnotifyview admin_view initial initialmd5 initialsha initialmd5des initialshades s0 class-default
+vr-default vr-mgmt vr-control v1v2c_ro v1v2c_rw v1v2cnotifygroup v1v2cnotifyparam v1v2cnotifyuser v1v2cnotifyfilter defaultuserview
+defaultadminview defaultnotifyview defaultfilter admin_view initial initialmd5 initialsha initialmd5des initialshades s0 class-default
 super_admin prof_admin super_admin_readonly g-default certificate-inspection deep-inspection no-inspection
 custom-deep-inspection sslvpn_tunnel_addr1 fabric_device firewall_auth_portal_address full-access tunnel-access web-access
+default-policy-tag default-site-tag default-rf-tag default-policy-profile default-flex-profile default-ap-profile
 fortinet_factory fortinet_ssl fortinet_ca_ssl fortinet_ca_untrusted fortinet_wifi fortinet_gui_server
 all_tcp all_udp all_icmp all_icmp6 http https dns ssh telnet ftp ftp_get ftp_put smtp smtps imap imaps pop3 pop3s ping ping6
 traceroute ntp snmp syslog smb samba rdp sip h323 ike esp ah gre l2tp pptp dhcp dhcp6 bgp ospf rip tftp nfs kerberos
@@ -1564,7 +1780,21 @@ _NAME_TOKEN_RE = re.compile(r"[A-Za-z0-9_\-]+")
 _OUR_TOKEN_RE = re.compile(r"(?:NODE|VRF|VLAN|DOMAIN|USER|EMAIL|SERIAL|OBJ|POLICY|ACL|RMAP)_\d{3,}")
 
 
-_ALNUM_RE = re.compile(r"[A-Za-z0-9]")
+_STAMP = (r"(?:[A-Z][a-z]{2}\s+\d{1,2}(?:\s+\d{4})?\s+\d\d:\d\d:\d\d(?:\.\d+)?|\d{4}\s+[A-Z][a-z]{2}\s+\d{1,2}\s+\d\d:\d\d:\d\d(?:\.\d+)?"
+          r"|\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:[.,]\d+)?(?:Z|[+\-]\d\d:?\d\d)?)")
+_HOST = r"(?P<n>(?=[\w.\-]*[A-Za-z])\w[\w.\-]*)"
+_SYSLOG_HOST_RES = (
+    # "Dec 30 12:01:01 HOST tag: ..." as a syslog server writes it. A time zone ("12:01:01 GST: ") ends in a colon.
+    re.compile(r"^\s*(?:<\d+>)?(?:\d+\s+)?" + _STAMP + r"\s+" + _HOST
+               + r"(?=\s+(?:[\w./\-]+(?:\[\d+\])?:|%|<|\[|date=|:|\S+\s+\S+\s+\S+\s+[\[\-]))"),
+    # "77: HOST: *Dec 30 12:01:01: ..." from `logging origin-id`
+    re.compile(r"^\s*(?:<\d+>)?(?:" + _STAMP + r"\s+\S+\s+)?\d+:\s+" + _HOST + r"(?=:\s+(?:\d+:\s+)?[*.]?" + _STAMP + r")"),
+)
+_CERT_NAME_LINE_RE = re.compile(r"^\s*(?:(?:subject|issuer)-name\s+\S|(?:cn|ou|o|l|st|e|hostname)=)", re.IGNORECASE)
+_CERT_NAME_PART_RE = re.compile(
+    r"(?<![\w\-])(cn|ou|o|l|st|e|email|emailaddress|street|serialnumber|hostname|unstructuredname)(\s*=\s*)(\"[^\"]*\"|[^,=/\"]*[^,=/\"\s])"
+    r"(?=\s*(?:[,/+]|$))", re.IGNORECASE)
+_CERT_ALT_NAME_RE = re.compile(r"^\s*(?:fqdn|subject-alt-name)\s+(?!none\b)" + _N, re.IGNORECASE)
 
 
 def _is_maskable_name(smap: SessionMap, name: str) -> bool:
@@ -1694,6 +1924,20 @@ def _pass3c_names(run: _Run, f: _FileWorkingState) -> None:
             elif not new[0].isspace():
                 in_vlan = False
 
+            if ("=" in new or "-name" in low) and _CERT_NAME_LINE_RE.match(new):
+                def _cert(m: "re.Match[str]") -> str:
+                    host = m.group(1).lower() in ("cn", "hostname", "unstructuredname")
+                    return m.group(1) + m.group(2) + _mask(idx, m.group(3), *(("NODE", "hostname") if host else ("OBJ", "object")))
+                new = _CERT_NAME_PART_RE.sub(_cert, new)
+            elif "fqdn" in low or "alt-name" in low:
+                new = _apply(idx, new, _CERT_ALT_NAME_RE, "NODE", "hostname")
+
+        if ":" in new and (new[0] in "< \t0123456789" or new[3:4] == " "):
+            for rx in _SYSLOG_HOST_RES:
+                m = rx.match(new)
+                if m and m.group("n").lower() not in _CLI_WORDS:
+                    new = _splice(m, "n", _mask(idx, m.group("n"), "NODE", "hostname")) + new[m.end() :]
+
         for trigger, rx, prefix, cat in rules:
             if trigger in low:
                 new = _apply(idx, new, rx, prefix, cat)
@@ -1816,7 +2060,7 @@ def _pass3d_propagate_names(run: _Run, files: List[_FileWorkingState]) -> None:
                     return hit[0]
                 new = table_re.sub(_sub, new)
             for pat, repl, real, cat, fgt_only in ctx_active:
-                if fgt_only and f.vendor != "fortigate":
+                if fgt_only and f.family != "fortigate":
                     continue
                 new, n = pat.subn(lambda _m: repl, new)
                 if n:
@@ -1871,7 +2115,11 @@ _ASN_IN_LIST_RE = re.compile(r"(?<![\d\[\-{,.])(" + _ASN + r")(?![\d\]\-},])")
 _ASN_PAIR_LINE_RE = re.compile(
     r"(\b(?:route-target|rd|community|communities|extcommunity|extcommunity-list|community-list|comm-list|set-community|set-extcommunity-\w+|rt)\b)([^\n]*)",
     re.IGNORECASE)
-_ASN_PAIR_RE = re.compile(r"(?<![\d.])(?<!\d:)(" + _ASN + r")(?=:\d+(?![\d:]))")
+_ASN_PAIR_RE = re.compile(r"(?<![\d.])(?<![\d\])*+?.]:)(" + _ASN + r")(?=:\d+(?![\d:]))")
+# Large communities, "AS:function:value". An expanded list may hold a regex, such as ^(3356|174):.*:200
+_ASN_LARGE_LINE_RE = re.compile(r"(large[\s_\-]?communit(?:y|ies))([^\n]*)", re.IGNORECASE)
+_ASN_LARGE_RE = re.compile(r"(?<![^\s\"',`(\[{])[^\s:\"',]+(?=:[^\s:\"',]+:[^\s:\"',]+(?:[\s\"',]|:(?!\S)|$))")
+_ASN_IN_LARGE_RE = re.compile(r"(?<![\d\[\]\-{.])(\d+)(?![\d\[\]\-}.*+?])")
 _ASN_SUMMARY_RE = re.compile(r"^(\s*[0-9A-Fa-f:.]+\s+4\s+)(" + _ASN + r")(?=\s+\d)", re.MULTILINE)
 _ASN_HINT_RE = re.compile(r"as|bgp|commun|route-target|\brd\b|\brt\b|\s4\s", re.IGNORECASE)
 
@@ -1902,6 +2150,8 @@ def sub_asns(text: str, fn: Callable[[str], str]) -> str:
         text = _ASN_CONTEXT_RE.sub(lambda m: m.group(1) + fn(m.group(2)), text)
     if pair:
         text = _ASN_PAIR_LINE_RE.sub(lambda m: m.group(1) + _ASN_PAIR_RE.sub(lambda n: fn(n.group(1)), m.group(2)), text)
+        text = _ASN_LARGE_LINE_RE.sub(
+            lambda m: m.group(1) + _ASN_LARGE_RE.sub(lambda n: _ASN_IN_LARGE_RE.sub(lambda a: fn(a.group(1)), n.group(0)), m.group(2)), text)
     if summary:
         text = _ASN_SUMMARY_RE.sub(lambda m: m.group(1) + fn(m.group(2)), text)
     return text
@@ -2120,14 +2370,16 @@ _SAFE_AFTER_KEYWORD = frozenset("""
 encryption policy password-policy enable enabled disable disabled required authentication authenticate local md5 sha
 simple-password encrypted hidden removed name chain type auth priv level is was are for of to and or not set the
 recovery prompt change changed expired none text key string authorization ro rw add delete mismatch incorrect invalid
-failed failure hex index security-model storage-type
+failed failure hex index security-model storage-type prompting-only set-key ckn option fallback rollover
+through log all fail phrase address hostname table simple default vlan
 """.split())
 _SUSPICIOUS_PATTERNS: List[Tuple[str, "re.Pattern[str]"]] = [
     ("password_keyword", re.compile(
-        r"(?:password|passwd|passphrase|[\w-]*-pwd)\d?(?![\w\-])[\"']?\s*[:=]?\s*(?:(?:hidden|encrypted|\d)\s+)?(\S+)", re.IGNORECASE)),
+        r"(?:password|passwd|passphrase|[\w-]*-pwd)\d?(?![\w\-])[\\\"']*\s*[:=]?\s*[\\\"']*(?:is\s+)?(?:(?:hidden|encrypted|\d)\s+)?(\S+)", re.IGNORECASE)),
+    ("password_keyword", re.compile(r"\b(?:pass|pw|pwd|passcode)(?![\w\-])\s*[:=]?\s*(?:is\s+)?(\S+)", re.IGNORECASE)),
     ("secret_keyword", re.compile(
-        r"(?:secret|psk|key-string|authentication-key|digest-key\s+\d+\s+md5|shared-key)\b[\"']?\s*[:=]?\s*(?:(?:local|remote|hex|ascii)\s+)?(?:(?:encrypted|\d)\s+)?(\S+)", re.IGNORECASE)),
-    ("community_keyword", re.compile(r"\bsnmp\S*\s.*?\bcommunity\s+(?:(?:hex|encrypted|readonly|readwrite)\s+)?(\S+)", re.IGNORECASE)),
+        r"(?:secret(?!-)|(?<!m)psk(?!-)|key-string|authentication-key|digest-key\s+\d+\s+md5|shared[- ]key)\b[\\\"']*\s*[:=]?\s*[\\\"']*(?:is\s+)?(?:(?:local|remote|hex|ascii)\s+)?(?:(?:encrypted|\d)\s+)?(\S+)", re.IGNORECASE)),
+    ("community_keyword", re.compile(r"\bsnmp\S*\s.*?\bcommunity\s+(?:string\s+)?(?:(?:hex|encrypted|readonly|readwrite)\s+)?(\S+)", re.IGNORECASE)),
     ("api_token_keyword", re.compile(r"\b(?:api[-_]?key|api[-_]?token|bearer|token)\b\s*[:=]?\s*(\S+)", re.IGNORECASE)),
     ("key_keyword", re.compile(r"\bkey\s+(?:\d\s+)?((?=\S*[A-Za-z])(?=\S*[\d!@#$%^&*])\S{6,})", re.IGNORECASE)),
 ]
@@ -2139,10 +2391,49 @@ _SUSPICIOUS_ANY: List[Tuple[str, "re.Pattern[str]"]] = [
 ]
 
 
+# Long values without a meaning: hashes, tokens, generated passwords. Names and commands are made of words,
+# so inside them capitals, small letters, digits and symbols alternate far less often than in random text.
+_LONG_VALUE_RE = re.compile(r"[^\s\"'<>]{12,}")
+_SEGMENT_RE = re.compile(r"[^\-_./:,=()\[\]{}|\\@;]+")  # names are joined with these, so a change there means nothing
+_PIECE_RE = re.compile(r"[A-Z]?[a-z]+|[A-Z]+|\d+|[^A-Za-z0-9]")
+_HEX_DUMP_RE = re.compile(r"(?<![\w.:\-])[0-9A-Fa-f]{2}(?:[ :\-]{1,3}[0-9A-Fa-f]{2}){11,}(?![\w.:\-])")  # a key or hash, byte by byte
+_HEX_RUN_RE = re.compile(r"(?:0[xX])?[0-9A-Fa-f]{16,}")
+_ODD_SYMBOL_RE = re.compile(r"[!#$%&*+~^?@;|\\`=]")
+_UUID_RE = re.compile(r"[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}")
+_RANDOM_IS_NORMAL_RE = re.compile(r"engine-?id|uuid|checksum|fingerprint|thumbprint|self-signed|\bsn:", re.IGNORECASE)
+
+
+def _looks_random(value: str) -> bool:
+    if value.lower() in _BUILTIN_NAMES or _UUID_RE.fullmatch(value):
+        return False
+    if value.count(":") >= 2:  # real and fake addresses are hex, but not secrets
+        value = _MAC_RE.sub("", _IPV6_RE.sub("", value))
+    segments = _SEGMENT_RE.findall(value)
+    if any(_HEX_RUN_RE.fullmatch(x) and re.search(r"\d.*\d", x) and re.search(r"[A-Fa-f].*[A-Fa-f]", x) for x in segments):
+        return True
+    digits = sum(c.isdigit() for c in value)
+    lower, upper = any(c.islower() for c in value), any(c.isupper() for c in value)
+    size = sum(map(len, segments))
+    if sum(c.isalpha() for c in value) < 3 or size < 8:
+        return False
+    is_url = "://" in value or _URL_QUERY_RE.search(value)
+    if lower and upper and digits and not is_url and len(set(_ODD_SYMBOL_RE.findall(value))) >= 3:
+        return True
+    changes = sum(len(_PIECE_RE.findall(x)) - 1 for x in segments) / size
+    if digits < 2:
+        return size >= 20 and lower and upper and changes >= 0.35
+    if size < 16:  # model numbers look like this too, unless it is one unbroken run
+        return len(segments) == 1 and size >= 12 and lower and upper and changes >= 0.4
+    return changes >= (0.3 if size < 24 else 0.24)
+
+
+_ALGORITHM_RE = re.compile(r"(?:[hc]mac-)?(?:sha-?\d*|md5|aes-?\d*)(?:-\d+)?", re.IGNORECASE)
+
+
 def _is_safe_value(raw: str) -> bool:
     value = raw.strip("\"',;:.()[]")
-    return (not value or value.startswith("<") or value.isdigit() or value.lower() in _SAFE_AFTER_KEYWORD
-            or bool(_OUR_TOKEN_RE.fullmatch(value)))
+    return (not _ALNUM_RE.search(value) or value.startswith("<") or value.isdigit() or value.lower() in _SAFE_AFTER_KEYWORD
+            or bool(_OUR_TOKEN_RE.fullmatch(value) or _ALGORITHM_RE.fullmatch(value)))
 
 
 def run_leak_check(files: List[SanitizedFile], smap: SessionMap) -> LeakCheckResult:
@@ -2228,6 +2519,13 @@ def run_leak_check(files: List[SanitizedFile], smap: SessionMap) -> LeakCheckRes
                         if len(piece) >= 5 and piece in simple:
                             bad_words[word] = ("possible_name_remaining",
                                                f"A longer word contains an original {simple[piece]} value.")
+
+        starts = _line_starts(lines)
+        random_lines = {bisect_right(starts, m.start()) - 1 for m in _LONG_VALUE_RE.finditer(blanked) if _looks_random(m.group(0))}
+        random_lines.update(bisect_right(starts, m.start()) - 1 for m in _HEX_DUMP_RE.finditer(blanked))
+        for i in random_lines:
+            if not _RANDOM_IS_NORMAL_RE.search(lines[i]):
+                _add(sf.file_label, nums[i], "random_value", "A long random-looking value that no rule recognised.")
 
         content_low = sf.content.lower()
         hints = [h for h in _SUSPICIOUS_HINTS if h in content_low]
@@ -2323,12 +2621,17 @@ def sanitize_bundle(
     word_res = [re.compile(rf"(?<![A-Za-z0-9]){re.escape(w)}(?![A-Za-z0-9])", re.IGNORECASE) for w in raw_words]
 
     files: List[_FileWorkingState] = []
+    unsupported: List[LeakFinding] = []
     for i, (label, text) in enumerate(inputs, start=1):
         f = _FileWorkingState(label or f"file_{i}", text, detect_vendor(text))
-        if f.vendor == "unknown":
-            msg = f"{f.label}: Unrecognized/unsupported vendor. MVP targets Cisco IOS/IOS-XE, FortiGate, and Extreme EXOS."
+        if f.vendor in UNSUPPORTED_VENDORS and text.strip():
+            msg = (f"{f.label}: This looks like {UNSUPPORTED_VENDORS[f.vendor]}, which is not supported. Secrets may remain "
+                   "without being flagged. Supported: Cisco IOS/IOS-XE, FortiGate and Extreme EXOS.")
             f.warnings.append(msg)
             run.warnings.append(msg)
+            unsupported.append(LeakFinding(
+                f.label, WHOLE_FILE, "unsupported_vendor",
+                "This vendor is not supported, so secrets may remain without being flagged. Read the whole file before you accept it."))
         files.append(f)
 
     # Secrets first, in every file, before any other value is touched
@@ -2358,12 +2661,13 @@ def sanitize_bundle(
         SanitizedFile(f.label, f.vendor, f.sha256, "\n".join(f.lines), f.warnings, f.nums) for f in files
     ]
     leak_result = run_leak_check(sanitized, smap)
-    if run.open_banners:
-        # Its text may continue on the next lines, where nothing marks it as banner text
-        leak_result.findings += [
-            LeakFinding(label, line, "unclosed_banner", "Banner text may continue, unmasked, on the lines after this one.")
-            for label, line in run.open_banners
-        ]
+    # An open banner's text may continue on the next lines, where nothing marks it as banner text
+    extra = unsupported + [
+        LeakFinding(label, line, "unclosed_banner", "Banner text may continue, unmasked, on the lines after this one.")
+        for label, line in run.open_banners
+    ]
+    if extra:
+        leak_result.findings += extra
         leak_result.findings.sort(key=lambda x: (x.file_label, x.line_number))
         leak_result.passed = False
     smap.wipe_secret_buffers()

@@ -1,0 +1,7 @@
+## Cases that still leak without a warning. Take a line out when it is fixed; the tests check both ways.
+cisco_ios | secret leaked | ip dhcp pool P ;;  option 43 ascii "{{}}"
+fortigate | secret leaked | config system automation-action ;;     edit "a" ;;         set message "login with {{}}"
+fortigate | secret leaked | config system external-resource ;;     edit "e" ;;         set resource "https://feeds.plum.example/{{}}/list.txt"
+fortigate | secret leaked | config log syslogd setting ;;     set status enable ;;     set server "10.1.1.9" ;;     set comment "auth is {{}}" ;; end
+fortigate | name leaked | config system interface ;;     edit "[[ssl.kettle]]" ;;         set vdom "root" ;;     next ;; end
+exos | secret leaked | configure process x ;; run script x.py {{}}

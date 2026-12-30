@@ -163,7 +163,7 @@ class TestFastAPIEndpoints(unittest.TestCase):
     def test_http_endpoints_and_header_rejection(self) -> None:
         from fastapi.testclient import TestClient
 
-        client = TestClient(app_module.create_app(), base_url="http://127.0.0.1:8000")
+        client = TestClient(app_module.create_app("test-key"), base_url="http://127.0.0.1:8000", headers={"X-Access-Key": "test-key"})
 
         # Reject unexpected Origin
         bad = client.post(

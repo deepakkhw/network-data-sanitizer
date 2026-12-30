@@ -1,0 +1,675 @@
+## Cisco IOS / IOS-XE. All values are invented.
+## --- Secrets: global ---
+@before
+enable password {{}}
+enable password 7 {{094F471A1A0A}}
+enable password level 5 {{}}
+enable secret {{}}
+enable secret 0 {{}}
+enable secret 5 {{$1$plum$8kQzR1xY5vN3wT7uJ2mLb.}}
+enable secret 8 {{$8$plumplumplumpl$Zk3Qx8Rt5Yv1Nw7Um2Jb4Lc9Df6Gh0Ks3Pa5Xe8Tq1}}
+enable secret 9 {{$9$plumplumplumpl$Zk3Qx8Rt5Yv1Nw7Um2Jb4Lc9Df6Gh0Ks3Pa5Xe8Tq1}}
+enable algorithm-type scrypt secret {{}}
+username kettleadmin password 0 {{}}
+username kettleadmin password 7 {{094F471A1A0A}}
+username kettleadmin privilege 15 password {{}}
+username kettleadmin privilege 15 secret 0 {{}}
+username kettleadmin secret 5 {{$1$plum$8kQzR1xY5vN3wT7uJ2mLb.}}
+username kettleadmin privilege 15 algorithm-type sha256 secret {{}}
+username kettleadmin common-criteria-policy STRONG password 0 {{}}
+username kettleadmin view OPS secret {{}}
+service password-encryption ;; username joe password {{}}
+key config-key password-encrypt {{}}
+key config-key newpass {{}} oldpass {{}}
+ip ftp password {{}}
+ip ftp password 7 {{094F471A1A0A}}
+ip http client password {{}}
+ip http client proxy-server 10.1.1.9 proxy-port 8080 ;; ip http client password 0 {{}}
+ip scp password {{}}
+ip rcmd remote-username kettleadmin ;; ip ssh pubkey-chain ;;  username joe ;;   key-string {{AAAAB3NzaC1yc2EAAAADAQABAAABgQDKettle}}
+vtp password {{}}
+vtp password {{}} hidden
+vtp password {{8A3F52C1D47E9B06F1A2C3D4E5F60718}} secret
+cts credentials id PLUM-R1 password {{}}
+cts sxp default password {{}}
+cts sxp default password 7 {{094F471A1A0A}}
+license smart token {{}}
+license smart register idtoken {{}}
+license smart trust idtoken {{}} all
+license smart trust idtoken {{}} local force
+snmp-server community {{}} RO
+snmp-server community {{}} RW 10
+snmp-server community {{}} view OPSVIEW RO
+snmp-server community {{}} RO ipv6 V6ACL 10
+snmp-server host 10.1.1.9 {{}}
+snmp-server host 10.1.1.9 traps {{}}
+snmp-server host 10.1.1.9 version 2c {{}}
+snmp-server host 10.1.1.9 traps version 2c {{}} bgp config
+snmp-server host 10.1.1.9 informs version 2c {{}}
+snmp-server host 10.1.1.9 vrf MGMT version 2c {{}}
+snmp-server host 10.1.1.9 vrf MGMT traps version 2c {{}} udp-port 1162
+snmp-server user kettle OPS v3 auth sha {{}} priv aes 128 {{}}
+snmp-server user kettle OPS v3 auth md5 {{}}
+snmp-server user kettle OPS v3 auth sha256 {{}} priv aes 256 {{}} access 10
+snmp-server user kettle OPS v3 auth sha 256 {{}} priv aes 256 {{}}
+snmp-server user kettle OPS v3 encrypted auth sha {{A1:B2:C3:D4:E5:F6:07:18:29:3A:4B:5C:6D:7E:8F:90}} priv aes 128 {{F1:B2:C3:D4:E5:F6:07:18:29:3A:4B:5C:6D:7E:8F:91}}
+snmp-server user kettle OPS remote 10.1.1.9 v3 auth sha {{}}
+ntp authentication-key 1 md5 {{}}
+ntp authentication-key 1 md5 {{094F471A1A0A}} 7
+ntp authentication-key 5 cmac-aes-128 {{}}
+ntp authentication-key 5 sha2 {{}}
+tacacs-server key {{}}
+tacacs-server key 7 {{094F471A1A0A}}
+tacacs-server host 10.1.1.9 key {{}}
+tacacs-server host 10.1.1.9 single-connection timeout 5 key 7 {{094F471A1A0A}}
+radius-server key {{}}
+radius-server key 6 {{gNPeXTNQGKIJCPhMfCBfHNZTLNBAAB}}
+radius-server host 10.1.1.9 auth-port 1812 acct-port 1813 key {{}}
+radius-server host 10.1.1.9 test username probe key {{}}
+crypto isakmp key {{}} address 10.1.1.9
+crypto isakmp key 0 {{}} address 0.0.0.0 0.0.0.0
+crypto isakmp key 6 {{gNPeXTNQGKIJCPhMfCBfHNZTLNBAAB}} hostname plum.example
+crypto isakmp key {{}} address 10.1.1.9 no-xauth
+crypto pki export PLUMTP pem terminal 3des {{}}
+crypto pki export PLUMTP pkcs12 tftp://10.1.1.9/x password {{}}
+crypto pki import PLUMTP pkcs12 bootflash:x.p12 password {{}}
+crypto pki import PLUMTP pem terminal {{}}
+crypto key export rsa PLUMKEY pem terminal aes {{}}
+crypto key import rsa PLUMKEY pem terminal {{}}
+key chain EIGRP-KC ;;  key 1 ;;   key-string {{}}
+key chain EIGRP-KC ;;  key 1 ;;   key-string 7 {{094F471A1A0A}}
+key chain MKA macsec ;;  key 01 ;;   key-string {{0123456789abcdef0123456789abcdef}}
+key chain TCPAO tcp ;;  key 100 ;;   key-string 0 {{}}
+event manager environment _smtp_pass {{}}
+event manager environment _email_password {{}}
+event manager environment mail_pw {{}}
+event manager environment _api_token {{}}
+event manager environment snmp_community {{}}
+event manager environment _webhook_url https://hooks.plum.example/services/T0PLUM/B0KETTLE/{{}}
+archive ;;  path ftp://joe:{{}}@10.1.1.9/$h
+archive ;;  path scp://joe:{{}}@10.1.1.9/$h-$t
+copy running-config ftp://joe:{{}}@10.1.1.9/r1.cfg
+copy running-config https://joe:{{}}@10.1.1.9/r1.cfg
+ip host-list X ;; ip ddns update method D ;;  HTTP ;;   add http://joe:{{}}@ddns.plum.example/nic/update?hostname=<h>&myip=<a>
+ip ddns update method D ;;  HTTP ;;   add https://ddns.plum.example/nic/update?token={{}}&host=<h>
+snmpwalk -v2c -c {{}} 10.1.1.9 sysName
+snmpget -v3 -u kettle -l authPriv -a SHA -A {{}} -x AES -X {{}} 10.1.1.9 sysName
+curl -H "Authorization: Bearer {{}}" https://10.1.1.9/restconf/data
+curl -H "Authorization: Basic {{a2V0dGxlOmtldHRsZTc3}}" https://10.1.1.9/restconf/data
+curl -u kettle:{{}} https://10.1.1.9/restconf/data
+password = {{}}
+api_key: {{}}
+mpls ldp neighbor 10.1.1.9 password {{}}
+mpls ldp neighbor vrf RED 10.1.1.9 password 7 {{094F471A1A0A}}
+mpls ldp password option 1 for LDPACL {{}}
+mpls ldp password fallback {{}}
+radius server ISE1 ;;  key {{}}
+radius server ISE1 ;;  address ipv4 10.1.1.9 auth-port 1812 acct-port 1813 ;;  key 7 {{094F471A1A0A}}
+radius server ISE1 ;;  automate-tester username probe ;;  pac key {{}}
+radius server ISE1 ;;  dtls trustpoint client PLUMTP ;;  key 6 {{gNPeXTNQGKIJCPhMfCBfHNZTLNBAAB}}
+tacacs server TAC1 ;;  address ipv4 10.1.1.9 ;;  key {{}}
+aaa group server radius ISE ;;  server-private 10.1.1.9 auth-port 1812 acct-port 1813 key {{}}
+aaa group server tacacs+ TAC ;;  server-private 10.1.1.9 key 7 {{094F471A1A0A}}
+aaa server radius dynamic-author ;;  client 10.1.1.9 server-key {{}}
+aaa server radius dynamic-author ;;  client 10.1.1.9 server-key 7 {{094F471A1A0A}}
+aaa server radius dynamic-author ;;  client 10.1.1.9 vrf MGMT server-key {{}}
+aaa server radius dynamic-author ;;  server-key {{}}
+crypto isakmp client configuration group VPNUSERS ;;  key {{}}
+crypto keyring KR ;;   pre-shared-key address 10.1.1.9 key {{}}
+crypto keyring KR ;;   pre-shared-key hostname plum.example key {{}}
+crypto ikev2 keyring KR ;;  peer SITE ;;   address 10.1.1.9 ;;   pre-shared-key {{}}
+crypto ikev2 keyring KR ;;  peer SITE ;;   pre-shared-key local {{}}
+crypto ikev2 keyring KR ;;  peer SITE ;;   pre-shared-key remote 6 {{gNPeXTNQGKIJCPhMfCBfHNZTLNBAAB}}
+crypto ikev2 keyring KR ;;  peer SITE ;;   pre-shared-key hex {{A1B2C3D4E5F60718}}
+crypto pki trustpoint PLUMTP ;;  password {{}}
+crypto pki trustpoint PLUMTP ;;  password 7 {{094F471A1A0A}}
+crypto pki trustpoint PLUMTP ;;  enrollment url http://joe:{{}}@10.1.1.9/certsrv
+router bgp 65010 ;;  neighbor 10.1.1.9 password {{}}
+router bgp 65010 ;;  neighbor RR password 7 {{094F471A1A0A}}
+router ospf 1 ;;  area 0 virtual-link 10.1.1.9 message-digest-key 1 md5 {{}}
+router ospf 1 ;;  area 0 virtual-link 10.1.1.9 authentication-key {{}}
+router ospf 1 ;;  area 0 sham-link 10.1.1.9 10.1.1.8 cost 5 ;;  neighbor 10.1.1.9 password {{}}
+router isis ;;  area-password {{}}
+router isis ;;  domain-password {{}} authenticate snp validate
+router lisp ;;  ipv4 etr map-server 10.1.1.9 key {{}}
+router lisp ;;  ipv4 etr map-server 10.1.1.9 key 7 {{094F471A1A0A}}
+router lisp ;;  site PLUM ;;   authentication-key {{}}
+line vty 0 4 ;;  password {{}}
+line con 0 ;;  password 7 {{094F471A1A0A}}
+line vty 0 4 ;;  password 0 {{}} ;;  login
+dot1x credentials PLUMCRED ;;  username kettle ;;  password 0 {{}}
+eap profile PEAP ;;  method peap ;;  password {{}}
+cwmp agent ;;  management server password {{}}
+cwmp agent ;;  connection request password {{}}
+sip-ua ;;  credentials username 100 password 0 {{}} realm plum.example
+sip-ua ;;  authentication username 100 password 7 {{094F471A1A0A}}
+voice register pool 1 ;;  username 100 password {{}}
+ephone 1 ;;  username "joe" password {{}}
+ap profile default-ap-profile ;;  mgmtuser username admin password 0 {{}} secret 0 {{}}
+wlan OFFICE 1 OFFICE ;;  security wpa psk set-key ascii 0 {{}}
+wlan OFFICE 1 OFFICE ;;  security wpa wpa2 ;;  security wpa psk set-key hex 0 {{0123456789abcdef0123456789abcdef}}
+dot11 ssid OFFICE ;;  wpa-psk ascii 0 {{}}
+dot11 ssid OFFICE ;;  wpa-psk ascii 7 {{094F471A1A0A}}
+ip sla 1 ;;  http raw http://10.1.1.9 ;;   http-raw-request ;;   Authorization: Basic {{a2V0dGxlOmtldHRsZTc3}}
+ip sla 1 ;;  ftp get ftp://joe:{{}}@10.1.1.9/x
+telemetry ietf subscription 1 ;;  receiver-type x ;; netconf-yang ;; restconf ;; url https://10.1.1.9/hook/{{}}
+flow exporter X ;;  destination 10.1.1.9 ;; app-hosting appid iox ;;  app-resource docker ;;   run-opts 1 "-e API_KEY={{}}"
+app-hosting appid iox ;;  app-resource docker ;;   run-opts 1 "-e DB_PASSWORD={{}} -e MODE=prod"
+@before event manager applet BACKUP ;;  event none
+ action 1.0 cli command "{{}}"
+ action 2.0 cli command "{{}}" pattern "#"
+ action 1.0 cli command "enable" pattern "assword" ;;  action 2.0 cli command "{{}}"
+ action 1.0 cli command "enable secret {{}}"
+ action 1.0 cli command "username joe password {{}}"
+ action 1.0 cli command "copy run ftp://joe:{{}}@10.1.1.9/r1"
+ action 1.0 cli command "snmp-server community {{}} RO"
+ action 1.0 mail server "joe:{{}}@10.1.1.9" to "ops@plum.example" from "r1@plum.example" subject "x" body "y"
+ action 1.0 set _pass "{{}}"
+ action 1.0 http post "https://hooks.plum.example/services/T0PLUM/B0KETTLE/{{}}"
+@before interface GigabitEthernet0/1
+ ip ospf authentication-key {{}}
+ ip ospf authentication-key 7 {{094F471A1A0A}}
+ ip ospf message-digest-key 1 md5 {{}}
+ ip ospf message-digest-key 1 md5 7 {{094F471A1A0A}}
+ ipv6 ospf authentication ipsec spi 500 md5 {{0123456789abcdef0123456789abcdef}}
+ ipv6 ospf encryption ipsec spi 501 esp aes-cbc 128 {{0123456789abcdef0123456789abcdef}} sha1 {{0123456789abcdef0123456789abcdef01234567}}
+ isis password {{}}
+ isis password {{}} level-2
+ isis authentication key-chain ISIS-KC ;;  isis password 7 {{094F471A1A0A}}
+ standby 1 authentication {{}}
+ standby 1 authentication text {{}}
+ standby 1 authentication md5 key-string {{}}
+ standby 1 authentication md5 key-string 7 {{094F471A1A0A}} timeout 30
+ vrrp 1 authentication text {{}}
+ vrrp 1 authentication md5 key-string {{}}
+ glbp 1 authentication md5 key-string {{}}
+ ip nhrp authentication {{}}
+ ipv6 nhrp authentication {{}}
+ ppp chap password 0 {{}}
+ ppp chap password 7 {{094F471A1A0A}}
+ ppp pap sent-username joe password 0 {{}}
+ ppp eap password 0 {{}}
+ ip rip authentication mode md5 ;;  cts manual ;;   sap pmk {{0123456789abcdef0123456789abcdef}} mode-list gcm-encrypt
+ pppoe-client dial-pool-number 1 ;;  ppp pap sent-username joe password {{}}
+ dialer map ip 10.1.1.9 name joe ;;  ppp chap password {{}}
+ tunnel protection ipsec profile VPN ;;  ip nhrp authentication {{}}
+ wpa-psk ascii 0 {{}}
+## --- Names ---
+@before
+hostname [[PLUM-DXB-R1]]
+ip domain name [[plumtart.example]]
+ip domain-name [[plumtart.example]]
+ip domain list [[plumtart.example]]
+ip host [[PLUM-SRV1]] 10.1.1.9
+vtp domain [[PLUMTART]]
+vrf definition [[PLUM-GUEST]]
+ip vrf [[PLUM-GUEST]]
+username [[jane.kettle]] privilege 15 secret 0 {{}}
+username [[jkettle]] privilege 15
+snmp-server location [[Plum House Leeds]]
+snmp-server contact [[Jane Kettle 555-0100]]
+snmp-server group [[PLUMGRP]] v3 priv
+snmp-server view [[PLUMVIEW]] iso included
+ip access-list extended [[PLUM-IN]] ;;  permit ip any any
+ip access-list standard [[PLUM-MGMT]] ;;  permit 10.1.1.0 0.0.0.255
+ip access-list extended ACL9 ;;  remark [[Plum Bank office]]
+ip prefix-list [[PLUM-NETS]] seq 5 permit 10.1.0.0/16
+route-map [[PLUM-OUT]] permit 10
+ip community-list standard [[PLUM-COMM]] permit 65010:100
+class-map match-any [[PLUM-VOICE]] ;;  match dscp ef
+policy-map [[PLUM-QOS]] ;;  class class-default
+object-group network [[PLUM-SERVERS]] ;;  host 10.1.1.9
+aaa group server radius [[PLUM-ISE]] ;;  server name ISE1
+radius server [[PLUM-ISE1]] ;;  address ipv4 10.1.1.9 auth-port 1812 acct-port 1813
+tacacs server [[PLUM-TAC1]] ;;  address ipv4 10.1.1.9
+crypto map [[PLUMMAP]] 10 ipsec-isakmp
+crypto pki trustpoint [[PLUM-CA]] ;;  enrollment terminal
+crypto pki trustpoint TP1 ;;  subject-name CN=[[r1.plumtart.example]],O=[[Plum Bank Leeds]],C=AE
+crypto pki trustpoint TP1 ;;  subject-name O=[[Plum Bank Leeds]], OU=[[Kettle Team]], L=[[Leeds]], CN=[[PLUM-R1]]
+crypto pki trustpoint TP1 ;;  fqdn [[r1.plumtart.example]]
+crypto pki trustpoint TP1 ;;  subject-alt-name [[r1.plumtart.example]]
+crypto ikev2 keyring [[PLUM-KR]] ;;  peer [[PLUM-LEEDS]] ;;   address 10.1.1.9
+crypto ikev2 profile [[PLUM-PROF]] ;;  match identity remote address 10.1.1.9 255.255.255.255
+crypto ipsec transform-set [[PLUM-TS]] esp-aes 256 esp-sha256-hmac
+ip dhcp pool [[PLUM-USERS]] ;;  network 10.1.2.0 255.255.255.0
+ip nat pool [[PLUM-NAT]] 10.1.3.1 10.1.3.9 prefix-length 24
+ip route 10.9.0.0 255.255.0.0 10.1.1.9 name [[PLUM-LEEDS]]
+flow monitor [[PLUM-FLOW]] ;;  cache timeout active 60
+key chain [[PLUM-KC]]
+event manager applet [[PLUM-BACKUP]] ;;  event none
+wlan [[PlumGuest]] 5 [[PlumGuest]]
+wlan [[PlumStaff]] 6 [[Plum Staff WiFi]]
+wireless tag policy [[PLUM-POLICY]] ;;  wlan [[PlumStaff]] policy [[PLUM-PROFILE]]
+wireless profile policy [[PLUM-PROFILE]] ;;  vlan 20
+dot11 ssid [[PlumGuest]]
+router bgp 65010 ;;  neighbor [[PLUM-PEERS]] peer-group
+router bgp 65010 ;;  neighbor 10.1.1.9 description [[Plum Leeds circuit 77]]
+router eigrp [[PLUMTART]]
+vlan 20 ;;  name [[PLUM-STAFF]]
+interface GigabitEthernet0/1 ;;  description [[Link to Plum Bank Leeds]]
+interface GigabitEthernet0/1 ;;  vrf forwarding [[PLUM-GUEST]]
+interface GigabitEthernet0/1 ;;  ip access-group [[PLUM-IN]] in
+interface GigabitEthernet0/1 ;;  service-policy output [[PLUM-QOS]]
+banner motd ^ [[Plum Bank Leeds. Call Jane Kettle.]] ^
+Dec 30 12:01:01 [[PLUM-DXB-CORE01]] 1234: %SEC_LOGIN-5-LOGIN_SUCCESS: Login Success [user: [[jkettle]]] [Source: 10.1.1.9] [localport: 22]
+<189>Dec 30 12:01:01 [[PLUM-DXB-CORE01]] %SYS-5-CONFIG_I: Configured from console by [[jkettle]] on vty0 (10.1.1.9)
+2026-12-30T12:01:01.123Z [[PLUM-DXB-CORE01]] 77: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to down
+2026-12-30T12:01:01+04:00 [[plum-core.plumtart.example]] 77: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to down
+Dec 30 12:01:01 10.1.1.9 77: [[PLUM-DXB-CORE01]]: Dec 30 08:01:00.123: %SYS-5-RESTART: System restarted
+<189>77: [[PLUM-DXB-CORE01]]: *Dec 30 08:01:00.123: %SYS-5-RESTART: System restarted
+[[PLUM-R1]]#show ip interface brief
+[[PLUM-R1]](config)#interface Gi0/1 ;; [[PLUM-R1]]#show version
+Device ID: [[PLUM-SW9.plumtart.example]]
+System Name: [[PLUM-SW9]]
+Processor board ID [[FTX1234A0BC]]
+## --- Normal lines ---
+@before
+version 17.9
+service timestamps debug datetime msec localtime show-timezone
+service timestamps log datetime msec localtime show-timezone
+service password-encryption
+service unsupported-transceiver
+no service pad
+no aaa new-model
+aaa new-model
+aaa authentication login default group tacacs+ local
+aaa authentication dot1x default group radius
+aaa authorization exec default group tacacs+ local if-authenticated
+aaa authorization network default group radius
+aaa accounting exec default start-stop group tacacs+
+aaa accounting update newinfo periodic 2880
+aaa session-id common
+clock timezone GST 4 0
+ip routing
+ipv6 unicast-routing
+ip cef
+no ip source-route
+no ip http server
+ip http secure-server
+ip http authentication local
+ip ssh version 2
+ip ssh time-out 60
+ip ssh server algorithm encryption aes256-gcm aes256-ctr
+ip ssh server algorithm mac hmac-sha2-512 hmac-sha2-256
+ip ssh server algorithm kex ecdh-sha2-nistp521 ecdh-sha2-nistp384
+ip http secure-ciphersuite tls-ecdhe-rsa-aes256-gcm-sha384
+ip name-server 10.1.1.9
+ip tftp source-interface GigabitEthernet0/1
+ip route 0.0.0.0 0.0.0.0 10.1.1.9
+ip forward-protocol nd
+ip arp inspection vlan 10,20,30-40
+ip dhcp snooping vlan 10,20,30-40
+ip dhcp excluded-address 10.1.2.1 10.1.2.10
+ip community new-format
+ip as-path access-list 10 permit ^65010_[0-9]+$
+ip bgp-community new-format
+boot system flash:packages.conf
+boot system bootflash:cat9k_iosxe.17.09.04a.SPA.bin
+boot-start-marker
+diagnostic bootup level minimal
+license udi pid C9300-48P sn FCW2140L0GH
+license boot level network-advantage addon dna-advantage
+license smart transport smart
+license smart url default
+spanning-tree mode rapid-pvst
+spanning-tree extend system-id
+spanning-tree vlan 1-4094 priority 24576
+lldp run
+no cdp run
+errdisable recovery cause bpduguard
+errdisable recovery interval 300
+udld aggressive
+vtp mode transparent
+port-channel load-balance src-dst-mixed-ip-port
+redundancy ;;  mode sso
+switch 1 provision c9300-48p
+stackwise-virtual ;;  domain 10
+crypto pki certificate chain TP-self-signed-1234567890
+crypto ikev2 proposal default
+crypto isakmp policy 10 ;;  encr aes 256 ;;  hash sha256 ;;  authentication pre-share ;;  group 14
+crypto isakmp keepalive 10 3 periodic
+crypto ipsec security-association lifetime seconds 3600
+crypto key generate rsa modulus 4096
+snmp-server enable traps snmp authentication linkdown linkup coldstart warmstart
+snmp-server enable traps config
+snmp-server ifindex persist
+snmp-server trap-source Loopback0
+snmp-server engineID local 800000090300AABBCC001122
+logging host 10.1.1.9 transport udp port 514
+logging buffered 64000 informational
+logging source-interface Loopback0
+logging origin-id hostname
+login block-for 60 attempts 3 within 30
+login on-failure log
+password encryption aes
+security passwords min-length 12
+ntp server 10.1.1.9 key 1 prefer
+ntp authenticate
+ntp trusted-key 1
+no ip domain lookup
+netconf-yang
+restconf
+dot1x system-auth-control
+device-tracking tracking
+mac address-table aging-time 600
+mpls label protocol ldp
+mpls ldp router-id Loopback0 force
+event manager environment _cron_entry 0-59/5 * * * *
+event manager environment _syslog_pattern .*UPDOWN.*GigabitEthernet.*
+privilege exec level 7 show running-config
+archive ;;  log config ;;   logging enable ;;   hidekeys
+control-plane ;;  service-policy input system-cpp-policy
+track 1 ip sla 1 reachability
+ip sla 1 ;;  icmp-echo 10.1.1.9 source-interface GigabitEthernet0/1 ;;   frequency 10
+ip sla schedule 1 life forever start-time now
+line con 0 ;;  exec-timeout 10 0 ;;  logging synchronous ;;  stopbits 1
+line vty 0 4 ;;  transport input ssh ;;  login authentication default
+line vty 0 4 ;;  password-policy x ;;  login local
+router ospf 1 ;;  router-id 10.1.1.1 ;;  auto-cost reference-bandwidth 100000
+router ospf 1 ;;  area 0 authentication message-digest
+router ospf 1 ;;  passive-interface default ;;  no passive-interface GigabitEthernet0/1
+router isis ;;  net 49.0001.0100.0100.1001.00 ;;  metric-style wide
+router bgp 65010 ;;  bgp log-neighbor-changes ;;  neighbor 10.1.1.9 remote-as 65010
+router bgp 65010 ;;  address-family l2vpn evpn ;;   neighbor 10.1.1.9 send-community both
+router bgp 65010 ;;  neighbor 10.1.1.9 update-source Loopback0
+ip access-list extended 101 ;;  10 permit tcp any host 10.1.1.9 eq 443
+access-list 10 permit 10.1.1.0 0.0.0.255
+standby version 2
+event manager applet A ;;  event syslog pattern "UPDOWN" ;;  action 1.0 cli command "enable"
+event manager applet A ;;  event none ;;  action 1.0 cli command "configure terminal" ;;  action 2.0 cli command "end"
+event manager applet A ;;  event none ;;  action 1.0 cli command "wr" ;;  action 2.0 cli command "y"
+event manager applet A ;;  event none ;;  action 1.0 cli command "show ip route | i 10.1.1.9"
+event manager applet A ;;  event none ;;  action 1.0 syslog msg "Backup done"
+event manager applet A ;;  event none ;;  action 1.0 cli command "$_cli_result"
+wlan 1 ;; interface Wlan-GigabitEthernet0/1/4
+Dec 30 12:01:01.123 GST: %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to down
+*Dec 30 12:01:01.123: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/1, changed state to down
+Dec 30 2026 12:01:01 UTC: %SYS-6-LOGGINGHOST_STARTSTOP: Logging to host 10.1.1.9 port 514 started
+Cisco IOS XE Software, Version 17.09.04a
+ROM: IOS-XE ROMMON
+System image file is "flash:packages.conf"
+cisco C9300-48P (X86) processor with 1392780K/6147K bytes of memory.
+Gi1/0/1   connected    20         a-full  a-1000 10/100/1000BaseTX
+GigabitEthernet0/1     10.1.1.1        YES NVRAM  up                    up
+@before interface TenGigabitEthernet1/1/0/1
+ no switchport
+ switchport mode trunk
+ switchport trunk allowed vlan 10,20,30
+ switchport trunk native vlan 999
+ switchport port-security maximum 2
+ switchport nonegotiate
+ ip address 10.1.1.1 255.255.255.0
+ ip helper-address 10.1.1.9
+ ip ospf network point-to-point
+ ip ospf authentication message-digest
+ ip ospf 1 area 0
+ ip mtu 1400
+ ip tcp adjust-mss 1360
+ ip nat inside
+ ip pim sparse-mode
+ ipv6 enable
+ ipv6 address fe80::1 link-local
+ standby 1 ip 10.1.1.254
+ standby 1 priority 110
+ standby 1 preempt delay minimum 60
+ channel-group 1 mode active
+ authentication port-control auto
+ authentication order dot1x mab
+ authentication host-mode multi-auth
+ dot1x pae authenticator
+ dot1x timeout tx-period 7
+ mab
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ storm-control broadcast level 1.00
+ load-interval 30
+ speed 1000
+ negotiation auto
+ mls qos trust dscp
+ auto qos voip cisco-phone
+ macsec network-link
+ mka policy default-policy
+ tunnel mode ipsec ipv4
+ tunnel source GigabitEthernet0/1
+ keepalive 10 3
+ bfd interval 300 min_rx 300 multiplier 3
+ shutdown
+## --- Second batch: written after the first fixes, to see how well they hold on new lines ---
+@before
+R7(config)#enable secret {{}}
+R7#copy tftp://10.1.1.9/x flash: ;; R7(config-line)#password {{}}
+no username kettle password 0 {{}}
+username kettle one-time password {{}}
+username kettle privilege 15 password 0 {{}} ;; username kettle autocommand show version
+aaa common-criteria policy X ;; aaa local authentication attempts max-fail 5 ;; enable password 8 {{$8$plumplumplumpl$Zk3Qx8Rt5Yv1Nw7Um2Jb4Lc9Df6Gh0Ks3Pa5Xe8Tq1}}
+tacacs server T ;;  key 6 {{BYSZ_Zg]aRXRQFHCGfNEYJgTRcMRAAB}}
+radius-server attribute 8 include-in-access-req ;; radius-server host 10.1.1.9 key 7 {{094F471A1A0A}}
+aaa group server radius G ;;  server 10.1.1.9 auth-port 1812 acct-port 1813 ;;  server-private 10.1.1.8 timeout 5 retransmit 2 key 0 {{}}
+crypto isakmp peer address 10.1.1.9 ;;  set aggressive-mode password {{}}
+crypto isakmp client configuration group G ;;  key 6 {{gNPeXTNQGKIJCPhMfCBfHNZTLNBAAB}} ;;  pool P
+crypto ikev2 authorization policy P ;; crypto ikev2 profile Q ;;  authentication remote pre-share key {{}}
+crypto ikev2 profile Q ;;  authentication local pre-share key 0 {{}}
+crypto ipsec client ezvpn EZ ;;  group G1 key {{}}
+crypto ipsec client ezvpn EZ ;;  username joe password {{}}
+crypto map M 10 ipsec-manual ;;  set session-key inbound esp 256 cipher {{0123456789abcdef0123}} authenticator {{0123456789abcdef0124}}
+ip dhcp pool P ;;  option 43 ascii "{{}}"
+ip http client secure-verify-peer ;; ip http client username joe ;; ip http client password {{}}
+ip ftp username joe ;; ip ftp password {{}}
+ntp server 10.1.1.9 key 5 ;; ntp authentication-key 5 md5 {{}} 0
+interface Tunnel1 ;;  tunnel key 12345 ;;  ip nhrp authentication {{}}
+interface Cellular0 ;;  ppp chap hostname joe ;;  ppp chap password 0 {{}}
+cellular 0/1/0 lte profile create 1 apn.plum.example chap joe {{}}
+controller Cellular 0/1/0 ;;  profile id 1 apn x authentication pap username joe password {{}}
+router eigrp 100 ;;  af-interface default ;;   authentication mode hmac-sha-256 {{}}
+router eigrp PL ;;  address-family ipv4 unicast autonomous-system 100 ;;   af-interface Gi0/1 ;;    authentication mode hmac-sha-256 0 {{}}
+router bgp 65010 ;;  template peer-session S ;;   password {{}}
+router bgp 65010 ;;  neighbor 10.1.1.9 ao KC1 include-tcp-options ;;  neighbor 10.1.1.9 password 0 {{}}
+router ospfv3 1 ;;  area 0 authentication ipsec spi 256 sha1 {{0123456789abcdef0123456789abcdef01234567}}
+router ospfv3 1 ;;  area 0 encryption ipsec spi 257 esp aes-cbc 256 {{0123456789abcdef0123456789abcdef}} sha1 {{0123456789abcdef0123456789abcdef01234567}}
+interface Gi0/1 ;;  vrrp 10 address-family ipv4 ;;  vrrp 10 authentication {{}}
+interface Gi0/1 ;;  glbp 10 authentication text {{}}
+interface Gi0/1 ;;  dot1x supplicant eap profile P ;;  cts manual ;;   sap pmk {{0123456789abcdef}} mode-list gmac
+key chain K ;;  key 1 ;;   key-string 6 {{gNPeXTNQGKIJCPhMfCBfHNZTLNBAAB}} ;;   cryptographic-algorithm hmac-sha-256
+mka pre-shared-key key-chain K ;; key chain K macsec ;;  key 1000 ;;   key-string 7 {{094F471A1A0A5A0C}}
+ap dot1x username joe password 0 {{}}
+ap username admin password 0 {{}} secret 0 {{}}
+wireless mobility group keepalive interval 5 ;; ap profile P ;;  dot1x username joe password 0 {{}}
+wlan OFFICE 1 OFFICE ;;  security wpa wpa3 ;;  security wpa psk set-key ascii 8 {{UKZdAOPdBZ_IFMhMGMO]iTZTHSd]AAB}}
+wlan OFFICE 1 OFFICE ;;  security wpa akm sae pwe h2e ;;  security wpa psk set-key ascii 0 {{}}
+aaa attribute list A ;;  attribute type password {{}}
+user-name joe ;;  creation-time 1700000000 ;;  type network-user description x ;;  password 0 {{}}
+guest-user x ;; username joe mac ;; username 001122334455 mac description x ;; username lobby password {{}}
+dial-peer voice 1 voip ;;  authentication username joe password 0 {{}} realm plum.example
+sip-ua ;;  registrar dns:plum.example expires 3600 ;;  authentication username joe password 0 {{}}
+telephony-service ;;  web admin system name joe password {{}}
+telephony-service ;;  web admin system name joe secret 5 {{$1$plum$8kQzR1xY5vN3wT7uJ2mLb.}}
+gatekeeper ;;  security password {{}}
+ip sla 5 ;;  http get url http://10.1.1.9/health?auth={{}}
+ip rtcp report interval 5 ;; ip ssh rsa keypair-name K ;; ip scp server enable ;; copy scp://joe:{{}}@10.1.1.9//x flash:
+file prompt quiet ;; boot config tftp://10.1.1.9/x ;; service config ;; more ftp://joe:{{}}@10.1.1.9/x
+event manager environment ftp_pwd {{}}
+event manager environment _uid joe ;; event manager environment _cred {{}}
+event manager environment _slack_url https://hooks.plum.example/services/{{}}
+event manager applet A ;;  event none ;;  action 010 cli command "copy running-config scp:" pattern "\[\]\?" ;;  action 020 cli command "joe" ;;  action 030 cli command "{{}}"
+event manager applet A ;;  event none ;;  action 1 cli command "ssh -l joe 10.1.1.9" pattern "word" ;;  action 2 cli command "{{}} "
+event manager applet A ;;  event none ;;  action 1 cli command "username x privilege 15 secret {{}}" ;;  action 2 cli command "end"
+event manager applet A ;;  event none ;;  action 1 cli command "tacacs-server key {{}}"
+event manager applet A ;;  event none ;;  action 1.0 http get "https://api.plum.example/v1?token={{}}"
+alias exec sw2 ssh -l joe 10.1.1.9 ;; alias configure pw username joe secret {{}}
+macro name M ;; interface Gi0/1 ;; username joe password {{}} ;; @
+%SYS-5-CONFIG_I: x ;; Dec 30 12:01:01.123: %PARSER-5-CFGLOG_LOGGEDCMD: User:joe  logged command:username kettle privilege 15 secret {{}}
+Dec 30 12:01:01.123: %PARSER-5-CFGLOG_LOGGEDCMD: User:joe  logged command:snmp-server community {{}} RO
+Dec 30 12:01:01.123: %PARSER-5-CFGLOG_LOGGEDCMD: User:joe  logged command:tacacs-server host 10.1.1.9 key {{}}
+RADIUS: authenticator {{0A 1B 2C 3D 4E 5F 60 71 - 82 93 A4 B5 C6 D7 E8 F9}}
+SNMP: Packet received via UDP from 10.1.1.9 on Gi0/1, community {{}}
+Community name: {{}}
+Community name: ILMI ;; Community Index: cisco1 ;; Community SecurityName: {{}}
+VTP Password: {{}}
+show key chain ;; Key-chain K: ;;     key 1 -- text "{{}}"
+Preshared Key: x ;; Keyring      Hostname/Address                            Preshared Key ;; default      10.1.1.9                                    {{}}
+snmp-server host 10.1.1.9 informs version 2c {{}} udp-port 162 bgp
+snmp-server host 10.1.1.9 vrf M informs version 2c {{}}
+snmp-server community {{}} v1default RO 99
+snmp-server community-map {{}} context C engineid 800000090300AABBCC001122
+bridge 1 protocol ieee ;; xconnect 10.1.1.9 100 encapsulation l2tpv3 ;; l2tp-class L ;;  password 0 {{}}
+l2tp-class L ;;  digest secret 0 {{}} hash MD5
+vpdn-group 1 ;;  l2tp tunnel password 0 {{}}
+pseudowire-class P ;; vpdn-group 2 ;;  l2tp tunnel password 7 {{094F471A1A0A}}
+bba-group pppoe G ;; subscriber service password 0 {{}}
+flow record x ;; guestshell run curl -H "X-Auth-Token: {{}}" https://10.1.1.9/x
+crypto pki server CA ;;  database archive pkcs12 password {{}}
+crypto pki server CA ;;  database archive pem password 7 {{094F471A1A0A}}
+crypto pki trustpoint T ;;  rsakeypair K ;;  password 0 {{}} ;;  revocation-check none
+crypto key generate rsa ;; crypto key decrypt write rsa name K passphrase {{}}
+crypto key encrypt write rsa name K passphrase {{}}
+banner login ^ use password {{}} ^
+interface Gi0/1 ;;  description vendor login pass {{}}
+[[PLUM-DXB-ACC3]]>show clock
+[[PLUM-DXB-ACC3]](config-if)#end
+ip vrf forwarding [[PLUM-RED]]
+interface Gi0/1 ;;  ip nat outside ;; ip nat inside source list [[PLUM-NATACL]] interface Gi0/1 overload
+ip nat inside source route-map [[PLUM-RMNAT]] interface Gi0/1 overload
+class-map type inspect match-any [[PLUM-INSP]]
+policy-map type inspect [[PLUM-PINSP]]
+zone security [[PLUM-ZIN]]
+router bgp 65010 ;;  neighbor 10.1.1.9 route-map [[PLUM-RMIN]] in
+router bgp 65010 ;;  address-family ipv4 vrf [[PLUM-RED]]
+snmp-server user [[kettleuser]] G v3
+parameter-map type webauth [[PLUM-WEB]]
+template [[PLUM-TMPL]] ;;  dot1x pae authenticator
+interface Gi0/1 ;;  source template [[PLUM-TMPL]]
+policy-map type control subscriber [[PLUM-DOT1X]] ;;  event session-started match-all
+class-map type control subscriber match-all [[PLUM-AAA]]
+device-tracking policy [[PLUM-IPDT]] ;;  tracking enable
+crypto pki certificate map [[PLUM-CMAP]] 10
+ip access-list role-based [[PLUM-SGACL]] ;;  permit ip
+cts role-based sgt-map 10.1.1.9 sgt 10 ;; cts sxp connection peer 10.1.1.9 password default mode local ;; ip sla 9 ;;  tag [[PLUM-PROBE]]
+vlan configuration 10 ;; vlan 30 ;;  name [[Kettle_Staff]]
+switch 1 renumber 1 ;; interface Vlan30 ;;  description [[Kettle staff]]
+SW1          Gig 0/1 ;; [[PLUM-ACC9]].plumtart.example ;;                  Gig 1/0/1         150              S I   C9300-48P  Gig 1/0/48
+Dec 30 12:01:01 [[plum-acc-3]] 88: Dec 30 08:01:00: %LINK-3-UPDOWN: Interface Gi1/0/1, changed state to up
+*Dec 30 12:01:01.123: %DOT1X-5-FAIL: Authentication failed for client (0011.2233.4455) with reason (No Response) on Interface Gi1/0/1 AuditSessionID 0A01010A0000012B4F2E ;; *Dec 30 12:01:01.123: %SEC_LOGIN-4-LOGIN_FAILED: Login failed [user: [[jkettle]]] [Source: 10.1.1.9]
+service timestamps log datetime msec
+platform punt-keepalive disable-kernel-core
+memory free low-watermark processor 131752
+transceiver type all ;;  monitoring
+login on-success log
+system mtu 9198
+ip igmp snooping querier
+table-map AutoQos-4.0-Trust-Cos-Table ;;  default copy
+policy-map AutoQos-4.0-Output-Policy ;;  class AutoQos-4.0-Output-Priority-Queue ;;   priority level 1 percent 30
+crypto pki trustpoint TP-self-signed-3456789012 ;;  enrollment selfsigned ;;  subject-name cn=IOS-Self-Signed-Certificate-3456789012 ;;  revocation-check none ;;  rsakeypair TP-self-signed-3456789012
+crypto pki trustpoint SLA-TrustPoint ;;  enrollment pkcs12 ;;  revocation-check crl
+crypto engine compliance shield disable
+crypto ipsec transform-set default esp-aes esp-sha-hmac
+license feature hseck9
+call-home ;;  contact-email-addr sch-smart-licensing@cisco.com ;;  profile "CiscoTAC-1" ;;   active ;;   destination transport-method http
+interface Gi0/1 ;;  ip flow ingress ;;  ip policy route-map default ;;  crypto map default
+interface Vlan10 ;;  no ip redirects ;;  no ip unreachables ;;  no ip proxy-arp
+interface range Gi1/0/1-24 ;;  switchport access vlan 10 ;;  switchport voice vlan 20
+router ospf 1 ;;  redistribute connected subnets ;;  default-information originate always metric 10
+router bgp 65010 ;;  bgp router-id 10.1.1.1 ;;  no bgp default ipv4-unicast ;;  bgp graceful-restart
+router eigrp 100 ;;  network 10.0.0.0 ;;  eigrp stub connected summary
+ip access-list extended 120 ;;  permit udp any any eq bootps ;;  deny ip any any log
+line aux 0 ;;  no exec ;;  transport output none
+line vty 5 15 ;;  access-class 10 in vrf-also ;;  privilege level 15
+ip http client source-interface Loopback0
+ip http client secure-trustpoint default
+ip radius source-interface Loopback0
+radius-server attribute 6 on-for-login-auth
+radius-server attribute 25 access-request include
+radius-server dead-criteria time 5 tries 3
+radius-server deadtime 15
+aaa authentication login CONSOLE local none
+aaa authorization auth-proxy default group radius
+key chain default ;;  key 1 ;;   accept-lifetime 00:00:00 Jan 1 2026 infinite ;;   send-lifetime 00:00:00 Jan 1 2026 infinite
+ntp source Loopback0
+clock summer-time GST recurring
+mpls traffic-eng tunnels
+l2vpn evpn ;;  replication-type static ;;  router-id Loopback1
+interface nve1 ;;  source-interface Loopback1 ;;  host-reachability protocol bgp ;;  member vni 10010 mcast-group 239.1.1.1
+telemetry ietf subscription 101 ;;  encoding encode-kvgpb ;;  filter xpath /process-cpu-ios-xe-oper:cpu-usage/cpu-utilization/five-seconds ;;  update-policy periodic 6000 ;;  receiver ip address 10.1.1.9 57500 protocol grpc-tcp
+Current configuration : 18452 bytes
+Last configuration change at 12:01:01 GST Wed Dec 30 2026
+Building configuration...
+uptime is 12 weeks, 3 days, 4 hours, 5 minutes
+Configuration register is 0x102
+Hardware is Ten Gigabit Ethernet, address is 0011.2233.4455 (bia 0011.2233.4455)
+  5 minute input rate 77000 bits/sec, 55 packets/sec
+     1234567 packets input, 987654321 bytes, 0 no buffer
+Router#show ip bgp summary ;; 10.1.1.9        4        65010   77777   88888      123    0    0 12w3d          55
+%BGP-5-ADJCHANGE: neighbor 10.1.1.9 Up
+O*E2  0.0.0.0/0 [110/1] via 10.1.1.9, 3w2d, GigabitEthernet0/1
+Smart Licensing Status: ENABLED ;; Product Instance: UDI: PID:C9300-48P,SN:FCW2140L0GH
+## --- Third batch: written after the second round of fixes ---
+@before
+username kettle privilege 1 password 0 {{}} ;; no enable secret
+SW2(config)#snmp-server community {{}} RW SNMPACL
+SW2(config)#tacacs-server host 10.1.1.8 key {{}}
+SW2(config-radius-server)#key {{}}
+snmp-server user kettle G v3 auth sha {{}} priv aes 192 {{}}
+snmp-server host 10.1.1.9 public ;; snmp-server host 10.1.1.8 version 1 {{}}
+crypto isakmp key {{}} address ipv6 2001:DB8:77::9/128
+crypto isakmp key {{}} hostname r9.plum.example
+crypto ikev2 keyring K ;;  peer ANY ;;   address 0.0.0.0 0.0.0.0 ;;   identity address 10.1.1.9 ;;   pre-shared-key 0 {{}}
+crypto keyring K vrf RED ;;   local-address 10.1.1.1 ;;   pre-shared-key address 10.1.1.9 255.255.255.255 key 6 {{gNPeXTNQGKIJCPhMfCBfHNZTLNBAAB}}
+interface Tunnel77 ;;  ip nhrp network-id 7 ;;  ip nhrp authentication {{}} ;;  ip ospf authentication-key {{}}
+interface Gi0/2 ;;  ip ospf message-digest-key 77 md5 0 {{}}
+router ospf 7 ;;  area 7 virtual-link 10.1.1.9 authentication message-digest message-digest-key 7 md5 {{}}
+router bgp 65077 ;;  address-family ipv4 vrf RED ;;   neighbor 10.1.1.9 remote-as 65078 ;;   neighbor 10.1.1.9 password 7 {{094F471A1A0A}}
+router rip ;;  version 2 ;; key chain RIPK ;;  key 7 ;;   key-string {{}} ;;   send-lifetime 00:00:00 Jan 1 2026 infinite
+radius server R ;;  address ipv4 10.1.1.9 ;;  timeout 5 ;;  key 0 {{}}
+aaa group server tacacs+ T ;;  server-private 10.1.1.9 port 49 timeout 3 key {{}}
+wlan CORP 7 CORP ;;  security wpa psk set-key ascii 0 {{}} ;;  no shutdown
+wlan GUEST 8 GUEST ;;  mac-filtering x ;;  radius-server x ;;  security web-auth ;;  security ft over-the-ds ;;  security wpa psk set-key hex 8 {{UKZdAOPdBZ_IFMhMGMO]iTZTHSd]AAB}}
+ap dot1x username ap password 7 {{094F471A1A0A}}
+line vty 0 15 ;;  exec-timeout 5 0 ;;  password 7 {{094F471A1A0A}} ;;  login local
+ntp authentication-key 77 hmac-sha2-256 {{}}
+archive ;;  path sftp://kettle:{{}}@10.1.1.9/cfg/$h
+ip sla 7 ;;  http get http://kettle:{{}}@10.1.1.9/ok
+event manager applet Z ;;  event none ;;  action 1.0 cli command "conf t" ;;  action 1.1 cli command "username z secret 0 {{}}"
+event manager applet Z ;;  event none ;;  action 1.0 cli command "telnet 10.1.1.9" pattern "sername" ;;  action 1.1 cli command "joe" pattern "assword" ;;  action 1.2 cli command "{{}}" pattern ">"
+event manager environment _mypasswd {{}}
+event manager environment _sftp_credentials joe:{{}}
+kron policy-list B ;;  cli copy running-config ftp://joe:{{}}@10.1.1.9/r
+voice service voip ;;  sip ;;   authenticate redirecting-number ;;   registrar server ;; dial-peer voice 7 voip ;;   authentication username 77 password 7 {{094F471A1A0A}}
+ip ddns update method X ;;  HTTP ;;   add http://joe:{{}}@members.plum.example/nic?hostname=x
+app-hosting appid x ;;  app-resource docker ;;   run-opts 2 "--env TOKEN={{}}"
+crypto pki import T pkcs12 tftp://10.1.1.9/x.p12 password {{}}
+crypto pki trustpoint X ;;  enrollment url http://10.1.1.9:80 ;;  password 0 {{}} ;;  subject-name CN=x
+license smart token {{}} all
+Dec 30 12:01:01.123: %HA_EM-6-LOG: Z: sending password {{}}
+Dec 30 12:01:01.123: %PARSER-5-CFGLOG_LOGGEDCMD: User:joe  logged command:enable secret {{}}
+Dec 30 12:01:01.123: %SNMP-3-AUTHFAIL: Authentication failure for SNMP req from host 10.1.1.9 ;; SNMP community string {{}} rejected
+interface Dialer7 ;;  ppp authentication chap callin ;;  ppp chap hostname x@isp ;;  ppp chap password 0 {{}}
+mpls ldp neighbor 10.1.1.9 password 0 {{}}
+cts sxp default password 6 {{gNPeXTNQGKIJCPhMfCBfHNZTLNBAAB}}
+interface Vlan77 ;;  standby 77 ip 10.1.1.254 ;;  standby 77 authentication md5 key-string 0 {{}}
+interface Vlan77 ;;  vrrp 7 authentication {{}}
+snmp-server group G v3 priv ;; snmp-server informs ;; snmp mib community-map {{}} engineid 800000090300AABBCC001122
+object-group security x ;; ip http digest x ;; radius-server vsa send ;; ip admission name x ;; dot1x credentials C ;;  username x ;;  password 7 {{094F471A1A0A}}
+class-map match-all C77 ;;  match access-group name [[PLUM-ACL77]]
+ip nat pool [[PLUM-P77]] 10.1.7.1 10.1.7.9 netmask 255.255.255.0
+router ospf 77 vrf [[KETTLE-VRF]]
+interface Port-channel77 ;;  description [[MLAG to Kettle DC]]
+ip domain name vrf MGMT [[kettle.example]]
+aaa authentication login [[PLUM-VTY]] group tacacs+ local
+aaa group server tacacs+ [[PLUM-TACGRP]]
+logging host 10.1.1.9 vrf [[PLUM-OOB]]
+ip sla 7 ;;  icmp-jitter 10.1.1.9 ;;  owner [[jane-kettle]]
+Jan  2 03:04:05 [[kettle-dist-1.plum.example]] 55: Jan  2 03:04:05.678: %OSPF-5-ADJCHG: Process 1, Nbr 10.1.1.9 on Vlan77 from LOADING to FULL
+[[KETTLE-R2]]#sh ip route
+interface TwoGigabitEthernet1/0/1 ;;  switchport mode access ;;  ip dhcp snooping limit rate 100
+spanning-tree mst configuration ;;  revision 7 ;;  instance 1 vlan 10-20
+monitor session 1 source interface Gi1/0/1 both ;; monitor session 1 destination interface Gi1/0/2
+ip multicast-routing distributed ;; ip pim rp-address 10.1.1.9
+key chain default ;;  key 7
+aaa authentication enable default group tacacs+ enable
+crypto ikev2 dpd 30 5 on-demand
+crypto ikev2 policy default ;;  match fvrf any
+interface Gi0/3 ;;  ip nhrp nhs 10.1.1.9 nbma 10.1.1.8 multicast ;;  ip nhrp redirect
+ntp access-group peer 10
+username x privilege 1 ;; no username x
+%SEC-6-IPACCESSLOGP: list 101 denied tcp 10.1.1.9(4433) -> 10.1.1.8(443), 1 packet
+Neighbor        V           AS MsgRcvd MsgSent   TblVer  InQ OutQ Up/Down  State/PfxRcd
+Ma0/0  is up, line protocol is up ;;   Encapsulation ARPA, loopback not set ;;   Keepalive set (10 sec)

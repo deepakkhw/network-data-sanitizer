@@ -83,7 +83,7 @@ class TestUIServingAndOverrides(unittest.TestCase):
     def test_serves_index_and_static_assets(self) -> None:
         from fastapi.testclient import TestClient
 
-        client = TestClient(app_module.create_app(), base_url="http://127.0.0.1:8000")
+        client = TestClient(app_module.create_app("test-key"), base_url="http://127.0.0.1:8000", headers={"X-Access-Key": "test-key"})
 
         r_idx = client.get("/")
         self.assertEqual(r_idx.status_code, 200)
@@ -99,7 +99,7 @@ class TestUIServingAndOverrides(unittest.TestCase):
     def test_leak_check_blocks_and_records_override_in_receipt(self) -> None:
         from fastapi.testclient import TestClient
 
-        client = TestClient(app_module.create_app(), base_url="http://127.0.0.1:8000")
+        client = TestClient(app_module.create_app("test-key"), base_url="http://127.0.0.1:8000", headers={"X-Access-Key": "test-key"})
 
         # Unknown vendor snippet with an unmatched password-like line triggers leak check
         snippet = "custom_device_auth password MyUnmatchedValue123\n"

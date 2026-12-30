@@ -40,12 +40,13 @@ In For AI mode, the fake addresses are different in every session. Subnet relati
 - Two modes: For AI and For TAC
 - One mapping across all files in a run, so the same device gets the same fake name everywhere (For AI)
 - Passwords, keys and SNMP communities are removed and never restored
-- A leak check that blocks copying when a line looks suspicious
+- A leak check that blocks copying when a line looks suspicious, or holds a long random-looking value
+- Recognises vendors it does not support and blocks their export until you accept the risk
 - Side-by-side comparison with the original
 - Restores real values in the AI's answer, and warns about names and addresses the AI made up (For AI)
 - Audit receipt with the mode, counts and file hashes, but no real values
 - Web page and command line
-- Listens on `127.0.0.1` only
+- Listens on `127.0.0.1` only, and needs an access key that is new at each start
 
 ## Supported vendors
 
@@ -54,9 +55,29 @@ In For AI mode, the fake addresses are different in every session. Subnet relati
 | Cisco IOS / IOS-XE | Supported |
 | FortiGate | Supported |
 | Extreme EXOS | Supported |
-| Anything else | **Not supported.** Secrets may remain without being flagged. Do not share that output. |
+| Cisco NX-OS, Cisco ASA/FTD, Cisco IOS XR, Juniper Junos | **Not supported.** Recognised, and the export is blocked until you accept the risk. |
+| Anything else | **Not supported.** Blocked the same way when the text is not recognised. |
+
+Secrets can remain in the output of an unsupported vendor without being flagged. Accept that risk only after you have read the whole output. Systems that copy the Cisco IOS command style, such as Arista EOS, can still be taken for Cisco IOS, so check the vendor name on the page.
 
 More vendors are planned.
+
+## Test score
+
+`tests/leakset` holds made-up lines for each supported vendor. They run with every change. This is the score of this version:
+
+| Vendor | Secrets | Removed | Export blocked | Leaked without a warning | Names | Masked | Normal lines | Blocked for no reason |
+|---|---|---|---|---|---|---|---|---|
+| Cisco IOS / IOS-XE | 325 | 302 | 22 | 1 | 102 | 102 | 235 | 3 |
+| FortiGate | 191 | 176 | 12 | 3 | 62 | 61 | 170 | 0 |
+| Extreme EXOS | 171 | 163 | 7 | 1 | 96 | 96 | 191 | 0 |
+
+Unsupported vendors: 41 of 41 samples were recognised and blocked.
+
+- **Export blocked** means the secret is still there, but the line is flagged and nothing can be copied until you act.
+- The lines that still leak are listed in [`known_gaps.txt`](tests/leakset/known_gaps.txt).
+- The people who wrote the rules also wrote these lines, so expect a lower score on real configs. On 106 new secret lines written after the rules, 4 leaked without a warning, and those were then added to the set.
+- A password that is an ordinary word, in a command the tool does not know, is not flagged.
 
 ## Install and run (Windows)
 
@@ -74,7 +95,7 @@ Every time:
 python app.py
 ```
 
-Then open <http://127.0.0.1:8000>. Press **Ctrl+C** in the PowerShell window to stop.
+The window shows a link that starts with `http://127.0.0.1:8000/#key=`. Open that full link in your browser. The key is new each time you start the app, so an old link or bookmark does not work. Press **Ctrl+C** in the PowerShell window to stop.
 
 Choose **For AI** or **For TAC** under **Mode** in Step 1. On the command line, For AI is the default; add `--mode tac` for TAC:
 
@@ -95,6 +116,12 @@ Read the [user guide](USER_GUIDE.md) before your first real use. It has the full
 
 ```powershell
 python -m unittest discover -s tests -t .
+```
+
+To see the test score and every line that is not a clean result:
+
+```powershell
+python -m tests.score --list
 ```
 
 ## Report a problem

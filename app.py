@@ -3,6 +3,8 @@
 Security guarantees:
     - Listens on 127.0.0.1 only.
     - Rejects unexpected Host and Origin headers.
+    - Every request for data needs the access key, which is new at each start.
+      Other people signed in to the same computer can reach the port but do not have the key.
     - Zero telemetry, zero outbound network calls.
     - Session map and inputs stay strictly in memory; never written to disk or logs.
     - Endpoints: POST /sanitize, POST /rehydrate, GET/POST /audit, POST /wipe.
@@ -10,6 +12,9 @@ Security guarantees:
 
 from __future__ import annotations
 
+import hmac
+import json
+import secrets
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -59,6 +64,63 @@ def is_allowed_origin(origin_header: Optional[str]) -> bool:
     if not origin_header:
         return True
     return _extract_hostname(origin_header) in ALLOWED_HOSTS
+
+
+# The page itself holds no data, so it loads without the key and can explain what is missing
+ACCESS_KEY_HEADER = "x-access-key"
+_OPEN_PATHS = ("/", "/static/")
+
+
+def new_access_key() -> str:
+    return secrets.token_urlsafe(32)
+
+
+def page_address(access_key: str, port: int = 8000) -> str:
+    """The key sits after "#", a part of the address that browsers never send to a server."""
+    return f"http://127.0.0.1:{port}/#key={access_key}"
+
+
+def needs_access_key(path: str) -> bool:
+    return not (path == _OPEN_PATHS[0] or path.startswith(_OPEN_PATHS[1]))
+
+
+def is_valid_access_key(given: Optional[str], expected: str) -> bool:
+    if not given or not expected:
+        return False
+    return hmac.compare_digest(given.encode("utf-8", "surrogatepass"), expected.encode("utf-8"))
+
+
+class LocalGuard:
+    """ASGI layer in front of every route: Host, Origin, then the access key."""
+
+    def __init__(self, app: Any, access_key: str) -> None:
+        self.app = app
+        self.access_key = access_key
+
+    def refusal(self, path: str, headers: Dict[str, str]) -> Optional[str]:
+        if not is_allowed_host(headers.get("host")):
+            return "Forbidden: unexpected Host header."
+        if not is_allowed_origin(headers.get("origin")):
+            return "Forbidden: unexpected Origin header."
+        if needs_access_key(path) and not is_valid_access_key(headers.get(ACCESS_KEY_HEADER), self.access_key):
+            return "Access key missing or out of date. Open the link shown in the app's window."
+        return None
+
+    async def __call__(self, scope: Dict[str, Any], receive: Any, send: Any) -> None:
+        if scope["type"] == "lifespan":
+            await self.app(scope, receive, send)
+            return
+        if scope["type"] != "http":
+            return  # nothing here uses WebSockets
+        headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers") or ()}
+        reason = self.refusal(scope.get("path", ""), headers)
+        if reason is None:
+            await self.app(scope, receive, send)
+            return
+        body = json.dumps({"detail": reason}).encode("utf-8")
+        await send({"type": "http.response.start", "status": 403, "headers": [
+            (b"content-type", b"application/json"), (b"content-length", str(len(body)).encode("ascii"))]})
+        await send({"type": "http.response.body", "body": body})
 
 
 def group_flagged_lines(findings: List[LeakFinding]) -> List[Dict[str, Any]]:
@@ -185,10 +247,10 @@ class LocalSessionStore:
 store = LocalSessionStore()
 
 
-def create_app() -> Any:
-    """Create and configure the FastAPI application."""
-    from fastapi import Body, FastAPI, HTTPException, Request
-    from fastapi.responses import FileResponse, JSONResponse
+def create_app(access_key: Optional[str] = None) -> Any:
+    """Create and configure the FastAPI application. Without a key, one is made in `app.state.access_key`."""
+    from fastapi import Body, FastAPI, HTTPException
+    from fastapi.responses import FileResponse
     from fastapi.staticfiles import StaticFiles
 
     app = FastAPI(
@@ -197,6 +259,8 @@ def create_app() -> Any:
         redoc_url=None,
         openapi_url=None,
     )
+    app.state.access_key = access_key or new_access_key()
+    app.add_middleware(LocalGuard, access_key=app.state.access_key)
 
     if _STATIC_DIR.is_dir():
         app.mount("/static", StaticFiles(directory=str(_STATIC_DIR)), name="static")
@@ -213,22 +277,6 @@ def create_app() -> Any:
             "vendors": ["Cisco IOS/IOS-XE", "FortiGate", "Extreme EXOS"],
             "outbound_network_calls": False,
         }
-
-    @app.middleware("http")
-    async def validate_local_headers(request: Request, call_next: Any) -> Any:
-        host = request.headers.get("host")
-        origin = request.headers.get("origin")
-        if not is_allowed_host(host):
-            return JSONResponse(
-                status_code=403,
-                content={"detail": "Forbidden: unexpected Host header."},
-            )
-        if not is_allowed_origin(origin):
-            return JSONResponse(
-                status_code=403,
-                content={"detail": "Forbidden: unexpected Origin header."},
-            )
-        return await call_next(request)
 
     @app.post("/sanitize")
     async def sanitize_endpoint(payload: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
@@ -273,6 +321,9 @@ def run_server(port: int = 8000) -> None:
     import uvicorn
 
     app = create_app()
+    print("Open this link in your browser. It works until you stop the app:")
+    print(f"\n    {page_address(app.state.access_key, port)}\n", flush=True)
+    print("Do not share the link. Press Ctrl+C here to stop.", flush=True)
     uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
 
 
