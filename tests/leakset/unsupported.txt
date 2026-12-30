@@ -1,15 +1,6 @@
 ## Vendors the tool does not support. Every case here must be blocked until the user accepts the risk.
 ## The word before the first | is the expected vendor.
-cisco_asa | : Saved ;; ASA Version 9.18(3) ;; hostname PLUM-ASA ;; enable password $sha512$5000$plum$kettle pbkdf2
-cisco_asa | interface GigabitEthernet0/0 ;;  nameif outside ;;  security-level 0 ;;  ip address 10.1.1.1 255.255.255.0
-cisco_asa | tunnel-group 10.1.1.9 type ipsec-l2l ;; tunnel-group 10.1.1.9 ipsec-attributes ;;  ikev1 pre-shared-key kettle77
-cisco_asa | access-list OUTSIDE_IN extended permit tcp any host 10.1.1.9 eq https ;; access-group OUTSIDE_IN in interface outside
-cisco_asa | object network PLUM-DMZ ;;  host 10.1.1.9 ;;  nat (inside,outside) static interface
-cisco_asa | failover lan unit primary ;; failover key kettle77
-cisco_asa | aaa-server ISE protocol radius ;; aaa-server ISE (inside) host 10.1.1.9 ;;  key kettle77
-cisco_asa | Dec 30 12:01:01 PLUM-ASA %ASA-6-302013: Built outbound TCP connection 77 for outside:10.1.1.9/443
-cisco_asa | Dec 30 12:01:01 PLUM-FTD %FTD-6-302013: Built outbound TCP connection 77 for outside:10.1.1.9/443
-cisco_asa | Cisco Adaptive Security Appliance Software Version 9.18(3)
+cisco_ftd | Dec 30 12:01:01 PLUM-FTD %FTD-6-302013: Built outbound TCP connection 77 for outside:10.1.1.9/443
 cisco_iosxr | !! IOS XR Configuration 7.5.2 ;; hostname PLUM-XR ;; username jane ;;  group root-lr ;;  secret 10 $6$plumke$8kQzR1xY5vN3wT7uJ2mLb
 cisco_iosxr | interface Bundle-Ether10 ;;  ipv4 address 10.1.1.1 255.255.255.0
 cisco_iosxr | interface MgmtEth0/RP0/CPU0/0 ;;  ipv4 address 10.1.1.1 255.255.255.0
@@ -43,3 +34,6 @@ arista_eos | daemon TerminAttr ;;  exec /usr/bin/TerminAttr -cvauth=key,kettle77
 arista_eos | vrf instance PLUM ;; ip routing vrf PLUM
 arista_eos | Dec 30 12:01:01 PLUM-SW1 Ebra: %LINEPROTO-5-UPDOWN: Line protocol on Interface Ethernet1, changed state to down
 arista_eos | Arista DCS-7050SX3-48YC8-F ;; Hardware version: 11.00 ;; Software image version: 4.30.2F
+cisco_ftd | : Saved ;; NGFW Version 7.2.5 ;; hostname PLUM-FTD
+cisco_ftd | > configure manager add 10.1.1.9 kettle77
+cisco_ftd | Cisco Firepower Threat Defense for VMware

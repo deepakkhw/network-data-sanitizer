@@ -22,12 +22,14 @@ if str(_ROOT) not in sys.path:
 from sanitizer import MODES, SanitizationResult, sanitize_text
 
 SET_DIR = Path(__file__).resolve().parent / "leakset"
-VENDORS = {"cisco_ios": "Cisco IOS / IOS-XE", "fortigate": "FortiGate", "exos": "Extreme EXOS", "cisco_nxos": "Cisco NX-OS"}
+VENDORS = {"cisco_ios": "Cisco IOS / IOS-XE", "fortigate": "FortiGate", "exos": "Extreme EXOS", "cisco_nxos": "Cisco NX-OS",
+           "cisco_asa": "Cisco ASA"}
 # Enough text around a case for the vendor to be recognised
 HEADERS = {
     "cisco_ios": "hostname LAB1\n!\ninterface Loopback0\n ip address 10.1.0.1 255.255.255.255\n!\n",
     "fortigate": "#config-version=FGT60F-7.4.3-FW-build2573-240201:opmode=0:vdom=0\n",
     "cisco_nxos": "!Command: show running-config\nversion 10.3(3) Bios:version 05.47\nfeature bgp\ninterface loopback0\n  ip address 10.1.0.3/32\n",
+    "cisco_asa": ": Saved\n:\nASA Version 9.18(3)\n!\ninterface Management0/0\n nameif management\n security-level 100\n ip address 10.1.0.4 255.255.255.0\n!\n",
     "exos": "#\n# Module devmgr configuration.\n#\nconfigure vlan Default ipaddress 10.1.0.2 255.255.255.0\n",
 }
 # A plain word, a usual password and a long random one: a rule must not depend on the look of the value

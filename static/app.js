@@ -120,13 +120,14 @@
     fortigate: "FortiGate",
     exos: "Extreme EXOS",
     cisco_nxos: "Cisco NX-OS",
-    cisco_asa: "Cisco ASA/FTD (not supported)",
+    cisco_asa: "Cisco ASA",
+    cisco_ftd: "Cisco FTD (not supported)",
     cisco_iosxr: "Cisco IOS XR (not supported)",
     junos: "Juniper Junos (not supported)",
     arista_eos: "Arista EOS (not supported)",
     unknown: "Not recognized",
   };
-  const SUPPORTED_VENDORS = ["cisco_ios", "fortigate", "exos", "cisco_nxos"];
+  const SUPPORTED_VENDORS = ["cisco_ios", "fortigate", "exos", "cisco_nxos", "cisco_asa"];
 
   const TYPE_NAMES = {
     // Secrets

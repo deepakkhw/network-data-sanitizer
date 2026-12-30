@@ -54,9 +54,10 @@ In For AI mode, the fake addresses are different in every session. Subnet relati
 |---|---|
 | Cisco IOS / IOS-XE | Supported |
 | Cisco NX-OS | Supported (new: checked with made-up lines only) |
+| Cisco ASA | Supported (new: checked with made-up lines only) |
 | FortiGate | Supported |
 | Extreme EXOS | Supported |
-| Cisco ASA/FTD, Cisco IOS XR, Juniper Junos, Arista EOS | **Not supported.** Recognised, and the export is blocked until you accept the risk. |
+| Cisco FTD, Cisco IOS XR, Juniper Junos, Arista EOS | **Not supported.** Recognised, and the export is blocked until you accept the risk. |
 | Anything else | **Not supported.** Blocked the same way when the text is not recognised. |
 
 Secrets can remain in the output of an unsupported vendor without being flagged. Accept that risk only after you have read the whole output. Other systems that copy the Cisco IOS command style, and short snippets that look the same on both, can still be taken for Cisco IOS, so check the vendor name on the page.

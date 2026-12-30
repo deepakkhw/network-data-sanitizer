@@ -1,0 +1,426 @@
+## Cisco ASA. See README.md for the marks. Every value is invented.
+enable password {{$sha512$5000$plumkettleplumkettle$abcdefabcdefabcd}} pbkdf2
+enable password {{8Ry2YjIyt7RRXU24}} encrypted
+enable password {{}}
+enable password {{}} level 5
+enable password ***** pbkdf2
+passwd {{2KFQnbNIdI.2KYOU}} encrypted
+passwd {{}}
+username [[jkettle]] password {{$sha512$5000$plumkettleplumkettle$abcdefabcdefabcd}} pbkdf2 privilege 15
+username ops password {{3USUcOPFUiMCO4Jk}} encrypted privilege 15
+username ops password {{}} privilege 15
+username ops password {{}}
+username ops password {{}} mschap
+username ops password {{3USUcOPFUiMCO4Jk}} nt-encrypted privilege 2
+username ops nopassword privilege 2
+username [[jkettle]] attributes ;;  vpn-group-policy [[PLUM-GP]] ;;  service-type remote-access
+password-policy minimum-length 8
+password encryption aes
+no service password-recovery
+key config-key password-encryption {{}}
+tunnel-group 10.1.1.9 type ipsec-l2l
+tunnel-group 10.1.1.9 ipsec-attributes ;;  ikev1 pre-shared-key {{}}
+tunnel-group 10.1.1.9 ipsec-attributes ;;  pre-shared-key {{}}
+tunnel-group 10.1.1.9 ipsec-attributes ;;  ikev1 pre-shared-key *****
+tunnel-group 10.1.1.9 ipsec-attributes ;;  ikev2 remote-authentication pre-shared-key {{}}
+tunnel-group 10.1.1.9 ipsec-attributes ;;  ikev2 local-authentication pre-shared-key {{}}
+tunnel-group 10.1.1.9 ipsec-attributes ;;  ikev2 remote-authentication pre-shared-key 8 {{JDYkPlumKettle77abcd}}
+tunnel-group 10.1.1.9 ipsec-attributes ;;  ikev2 remote-authentication pre-shared-key hex {{0123456789abcdef0123}}
+tunnel-group 10.1.1.9 ipsec-attributes ;;  ikev2 local-authentication certificate [[PLUM-TP]]
+tunnel-group 10.1.1.9 ipsec-attributes ;;  ikev1 trust-point [[PLUM-TP]]
+tunnel-group 10.1.1.9 ipsec-attributes ;;  isakmp keepalive threshold 10 retry 2
+tunnel-group 10.1.1.9 ipsec-attributes ;;  peer-id-validate nocheck
+tunnel-group 10.1.1.9 general-attributes ;;  default-group-policy [[PLUM-GP]]
+tunnel-group [[PLUM-VPN]] type remote-access
+tunnel-group [[PLUM-VPN]] general-attributes ;;  address-pool [[PLUM-POOL]] ;;  authentication-server-group [[PLUM-ISE]] LOCAL
+tunnel-group [[PLUM-VPN]] general-attributes ;;  address-pool (inside) [[PLUM-POOL]]
+tunnel-group [[PLUM-VPN]] general-attributes ;;  authentication-server-group (outside) [[PLUM-ISE]]
+tunnel-group [[PLUM-VPN]] general-attributes ;;  secondary-authentication-server-group [[PLUM-RSA]] use-primary-username
+tunnel-group [[PLUM-VPN]] general-attributes ;;  accounting-server-group [[PLUM-ISE]] ;;  authorization-server-group [[PLUM-LDAP]]
+tunnel-group [[PLUM-VPN]] webvpn-attributes ;;  group-alias [[PlumStaff]] enable
+tunnel-group [[PLUM-VPN]] webvpn-attributes ;;  group-url https://[[vpn.plumbank.example]]/staff enable
+tunnel-group [[PLUM-VPN]] webvpn-attributes ;;  authentication aaa certificate
+tunnel-group DefaultWEBVPNGroup webvpn-attributes ;;  authentication certificate
+tunnel-group DefaultRAGroup general-attributes ;;  default-group-policy DfltGrpPolicy
+aaa-server [[PLUM-ISE]] protocol radius ;;  interim-accounting-update periodic 1 ;;  dynamic-authorization
+aaa-server [[PLUM-ISE]] (inside) host 10.1.1.9 ;;  key {{}} ;;  authentication-port 1812
+aaa-server [[PLUM-ISE]] (inside) host 10.1.1.9 ;;  key 8 {{JDYkPlumKettle77abcd}}
+aaa-server X (inside) host 10.1.1.9 ;;  key *****
+aaa-server X (inside) host 10.1.1.9 ;;  radius-common-pw {{}}
+aaa-server X (inside) host 10.1.1.9 {{}} timeout 5
+aaa-server X (inside) host 10.1.1.9 timeout 5
+aaa-server X (inside) host 10.1.1.9 ;;  timeout 5 ;;  server-port 49 ;;  retry-interval 2
+aaa-server [[PLUM-TAC]] protocol tacacs+
+aaa-server [[PLUM-LDAP]] protocol ldap
+aaa-server X ([[plum-partner]]) host 10.1.1.9
+aaa-server X (inside) host 10.1.1.9 ;;  ldap-login-password {{}}
+aaa-server X (inside) host 10.1.1.9 ;;  ldap-login-password 8 {{JDYkPlumKettle77abcd}}
+aaa-server X (inside) host 10.1.1.9 ;;  ldap-base-dn DC=[[plumbank]],DC=example
+aaa-server X (inside) host 10.1.1.9 ;;  ldap-login-dn CN=[[svcasa]],OU=[[Plum Admins]],DC=example
+aaa-server X (inside) host 10.1.1.9 ;;  ldap-login-dn [[svcasa@plumbank.example]]
+aaa-server X (inside) host 10.1.1.9 ;;  ldap-scope subtree ;;  ldap-naming-attribute sAMAccountName ;;  ldap-over-ssl enable ;;  server-type microsoft
+aaa-server X (inside) host 10.1.1.9 ;;  ldap-attribute-map [[PLUM-MAP]]
+ldap attribute-map [[PLUM-MAP]] ;;   map-name memberOf Group-Policy
+ldap attribute-map [[PLUM-MAP]] ;;   map-value memberOf CN=[[VPNUsers]],OU=[[PlumGroups]],DC=example X
+aaa authentication ssh console [[PLUM-TAC]] LOCAL
+aaa authentication ssh console LOCAL
+aaa authentication http console [[PLUM-TAC]] LOCAL
+aaa authentication enable console LOCAL
+aaa authorization exec authentication-server auto-enable
+aaa authorization command [[PLUM-TAC]] LOCAL
+aaa accounting command [[PLUM-TAC]]
+aaa accounting ssh console [[PLUM-TAC]]
+aaa authentication login-history
+aaa local authentication attempts max-fail 5
+snmp-server community {{}}
+snmp-server community 8 {{JDYkPlumKettle77abcd}}
+snmp-server community *****
+snmp-server host inside 10.1.1.9 community {{}} version 2c
+snmp-server host inside 10.1.1.9 poll community {{}}
+snmp-server host inside 10.1.1.9 trap community {{}} version 2c udp-port 1162
+snmp-server host inside 10.1.1.9 community 8 {{JDYkPlumKettle77abcd}} version 2c
+snmp-server host inside 10.1.1.9 community *****
+snmp-server host [[plum-partner]] 10.1.1.9 community {{}}
+snmp-server host inside 10.1.1.9 version 3 [[jkettle]]
+snmp-server user [[jkettle]] [[PLUM-RO]] v3 encrypted auth sha {{12:34:56:78:9a:bc:de:f0:12:34:56:78:9a:bc:de:f0:12:34:56:78}} priv aes 128 {{ab:cd:ef:12:34:56:78:90:ab:cd:ef:12:34:56:78:90}}
+snmp-server user mon G v3 engineID 80000009fe12345678 encrypted auth sha256 {{12:34:56:78:9a:bc:de:f0:12:34:56:78:9a:bc:de:f0}} priv aes 256 {{ab:cd:ef:12:34:56:78:90:ab:cd:ef:12:34:56:78:90}}
+snmp-server user mon G v3 auth sha {{}} priv aes 256 {{}}
+snmp-server group [[PLUM-RO]] v3 priv
+snmp-server location [[Plum Bank Leeds DC1]]
+snmp-server contact [[Jane Kettle]]
+snmp-server enable traps snmp authentication linkup linkdown coldstart
+snmp-server listen-port 161
+no snmp-server location
+failover ;; failover lan unit primary ;; failover polltime unit 1 holdtime 3
+failover lan interface FO GigabitEthernet0/3 ;; failover link FO GigabitEthernet0/3
+failover interface ip FO 10.1.9.1 255.255.255.252 standby 10.1.9.2
+failover key {{}}
+failover key 8 {{JDYkPlumKettle77abcd}}
+failover key hex {{0123456789abcdef0123456789abcdef}}
+failover key *****
+failover ipsec pre-shared-key {{}}
+failover ipsec pre-shared-key 8 {{JDYkPlumKettle77abcd}}
+cluster group [[PLUM-CL]] ;;  key {{}} ;;  local-unit [[plum-asa-a]] ;;  priority 1
+cluster interface-mode spanned force
+interface GigabitEthernet0/1 ;;  ospf message-digest-key 1 md5 {{}}
+interface GigabitEthernet0/1 ;;  ospf message-digest-key 1 md5 8 {{JDYkPlumKettle77abcd}}
+interface GigabitEthernet0/1 ;;  ospf authentication-key {{}}
+interface GigabitEthernet0/1 ;;  ospf authentication message-digest
+interface GigabitEthernet0/1 ;;  authentication key eigrp 10 {{}} key-id 1
+interface GigabitEthernet0/1 ;;  authentication key eigrp 10 8 {{JDYkPlumKettle77abcd}} key-id 1
+interface GigabitEthernet0/1 ;;  authentication mode eigrp 10 md5
+interface GigabitEthernet0/1 ;;  rip authentication key {{}} key_id 1
+interface GigabitEthernet0/1 ;;  rip authentication mode md5
+router bgp 65010 ;;  address-family ipv4 unicast ;;   neighbor 10.1.1.9 password {{}}
+router bgp 65010 ;;  address-family ipv4 unicast ;;   neighbor 10.1.1.9 remote-as 3356 ;;   neighbor 10.1.1.9 activate
+router ospf 1 ;;  network 10.1.0.0 255.255.0.0 area 0 ;;  redistribute static subnets
+router ospf 1 ;;  area 0 virtual-link 10.1.1.9 message-digest-key 1 md5 {{}}
+router eigrp 10 ;;  no auto-summary ;;  network 10.1.0.0 255.255.0.0 ;;  passive-interface outside
+ntp authentication-key 1 md5 {{}}
+ntp authentication-key 1 md5 *****
+ntp server 10.1.1.9 key 1 source inside prefer
+ntp server 10.1.1.9 source [[plum-partner]]
+key chain [[PLUM-KC]] ;;  key 1 ;;   key-string 0 {{}} ;;   cryptographic-algorithm md5
+key chain [[PLUM-KC]] ;;  key 1 ;;   key-string 8 {{JDYkPlumKettle77abcd}}
+crypto ca trustpoint [[PLUM-TP]] ;;  enrollment terminal ;;  crl configure
+crypto ca trustpoint T ;;  keypair [[PLUM-KEY]]
+crypto ca trustpoint T ;;  password {{}}
+crypto ca trustpoint T ;;  fqdn [[vpn.plumbank.example]]
+crypto ca trustpoint T ;;  subject-name CN=[[vpn.plumbank.example]],O=[[Plum Bank]],C=GB
+crypto ca trustpoint T ;;  enrollment url http://[[ca.plumbank.example]]:80/certsrv
+crypto ca trustpool policy
+crypto ca certificate chain [[PLUM-TP]] ;;  certificate 0123abcd ;;     {{30820301 30820301 a0030201 02020401}} ;;   quit
+crypto ca import T pkcs12 {{}}
+crypto ca import T pkcs12 {{}} nointeractive
+crypto ca export T pkcs12 {{}}
+crypto ca authenticate [[PLUM-TP]] nointeractive
+crypto key generate rsa label [[PLUM-KEY]] modulus 2048
+crypto key generate rsa modulus 2048
+isakmp key {{}} address 10.1.1.9 netmask 255.255.255.255
+crypto isakmp policy 10 ;;  authentication pre-share ;;  encryption aes-256 ;;  hash sha ;;  group 5 ;;  lifetime 86400
+crypto ikev1 policy 10 ;;  authentication pre-share ;;  encryption aes-256 ;;  hash sha ;;  group 5 ;;  lifetime 86400
+crypto ikev2 policy 10 ;;  encryption aes-256 ;;  integrity sha256 ;;  group 14 ;;  prf sha256 ;;  lifetime seconds 86400
+crypto ikev2 enable outside client-services port 443
+crypto ikev1 enable outside
+crypto ikev2 enable [[plum-partner]]
+crypto ikev2 remote-access trustpoint [[PLUM-TP]]
+crypto ipsec ikev1 transform-set [[PLUM-TS]] esp-aes-256 esp-sha-hmac
+crypto ipsec ikev2 ipsec-proposal [[PLUM-PROP]] ;;  protocol esp encryption aes-256 ;;  protocol esp integrity sha-256
+crypto ipsec security-association lifetime seconds 28800
+crypto ipsec security-association pmtu-aging infinite
+crypto ipsec df-bit clear-df outside
+crypto ipsec profile [[PLUM-PROF]] ;;  set ikev2 ipsec-proposal [[PLUM-PROP]]
+crypto map [[PLUM-MAP]] 10 match address [[PLUM-ACL]]
+crypto map [[PLUM-MAP]] 10 set peer 10.1.1.9
+crypto map [[PLUM-MAP]] 10 set ikev1 transform-set [[PLUM-TS]]
+crypto map [[PLUM-MAP]] 10 set ikev2 ipsec-proposal [[PLUM-PROP]]
+crypto map [[PLUM-MAP]] 10 set pfs group14
+crypto map [[PLUM-MAP]] 65535 ipsec-isakmp dynamic [[PLUM-DYN]]
+crypto map [[PLUM-MAP]] interface outside
+crypto map [[PLUM-MAP]] interface [[plum-partner]]
+crypto dynamic-map [[PLUM-DYN]] 10 set reverse-route
+vpdn username [[jkettle]] password {{}} store-local
+vpdn group ISP request dialout pppoe ;; vpdn group ISP ppp authentication pap
+vpnclient username joe password {{}}
+vpnclient vpngroup G password {{}}
+webvpn ;;  enable outside ;;  anyconnect enable ;;  tunnel-group-list enable ;;  cache ;;   disable
+webvpn ;;  anyconnect image disk0:/anyconnect-win-4.10.05095-webdeploy-k9.pkg 1
+webvpn ;;  anyconnect profiles [[PlumProfile]] disk0:/x.xml
+webvpn ;;  http-proxy 10.1.1.9 8080 username joe password {{}}
+webvpn ;;  sso-server S type siteminder ;;   policy-server-secret {{}}
+webvpn ;;  saml idp https://[[idp.plumbank.example]]/saml ;;   trustpoint idp [[PLUM-IDP]]
+cts import-pac disk0:/x.pac password {{}}
+activation-key {{0x1234abcd 0x2345bcde 0x3456cdef 0x4567def0 0x5678ef01}}
+Running Permanent Activation Key: {{0x1234abcd 0x2345bcde 0x3456cdef 0x4567def0 0x5678ef01}}
+license smart register idtoken {{}}
+ddns update method M ;;  ddns both ;;  web update-url https://joe:{{}}@dyn.example/u
+copy running-config ftp://[[jkettle]]:{{}}@10.1.1.9/asa.cfg
+copy /noconfirm running-config tftp://10.1.1.9/asa.cfg
+dhcpd option 43 ascii {{}}
+hostname [[PLUM-ASA-01]]
+domain-name [[plumbank.example]]
+names
+name 10.1.1.9 [[PLUM-DC1]]
+name 10.1.1.9 [[PLUM-DC1]] description [[Plum Leeds domain controller]]
+dns domain-lookup inside ;; dns server-group DefaultDNS ;;  name-server 10.1.1.9
+dns server-group [[PLUM-DNS]] ;;  name-server 10.1.1.9 ;;  domain-name [[plumbank.example]]
+interface GigabitEthernet0/0 ;;  nameif outside ;;  security-level 0 ;;  ip address 10.1.1.1 255.255.255.0 standby 10.1.1.2
+interface GigabitEthernet0/1 ;;  nameif inside ;;  security-level 100
+interface GigabitEthernet0/2 ;;  nameif [[plum-partner]] ;;  security-level 50
+interface GigabitEthernet0/2 ;;  description [[Plum partner link]] ;;  shutdown ;;  no nameif
+interface GigabitEthernet0/2.10 ;;  vlan 10 ;;  nameif dmz ;;  security-level 50
+interface Port-channel1 ;;  lacp max-bundle 8 ;;  port-channel span-cluster
+interface Tunnel1 ;;  nameif [[plum-vti]] ;;  tunnel source interface outside ;;  tunnel destination 10.1.1.9 ;;  tunnel mode ipsec ipv4 ;;  tunnel protection ipsec profile [[PLUM-PROF]]
+interface BVI1 ;;  nameif inside ;;  bridge-group 1
+object network [[PLUM-WEB]] ;;  host 10.1.1.9
+object network [[PLUM-WEB]] ;;  subnet 10.1.0.0 255.255.0.0
+object network [[PLUM-WEB]] ;;  range 10.1.1.1 10.1.1.9
+object network [[PLUM-WEB]] ;;  fqdn v4 [[www.plumbank.example]]
+object network [[PLUM-WEB]] ;;  description [[Plum web server]]
+object network [[PLUM-WEB]] ;;  nat (inside,outside) static [[PLUM-PUB]]
+object network [[PLUM-WEB]] ;;  nat (inside,outside) static 10.1.1.9 service tcp https https
+object network [[PLUM-WEB]] ;;  nat (inside,outside) dynamic interface
+object network [[PLUM-WEB]] ;;  nat (inside,outside) dynamic pat-pool [[PLUM-PAT]]
+object service [[PLUM-APP]] ;;  service tcp destination eq 8443
+object-group network [[PLUM-NETS]] ;;  network-object 10.1.0.0 255.255.0.0
+object-group network [[PLUM-NETS]] ;;  network-object host 10.1.1.9
+object-group network [[PLUM-NETS]] ;;  network-object object [[PLUM-WEB]]
+object-group network [[PLUM-NETS]] ;;  group-object [[PLUM-SUB]]
+object-group service [[PLUM-SVC]] tcp ;;  port-object eq https ;;  port-object range 8000 8010
+object-group service [[PLUM-SVC]] ;;  service-object tcp destination eq https
+object-group service [[PLUM-SVC]] ;;  service-object object [[PLUM-APP]]
+object-group protocol [[PLUM-PROTO]] ;;  protocol-object udp ;;  protocol-object tcp
+object-group icmp-type [[PLUM-ICMP]] ;;  icmp-object echo-reply
+object-group user [[PLUM-USERS]]
+access-list [[PLUM_OUT_IN]] extended permit tcp any object [[PLUM-WEB]] eq https
+access-list [[PLUM_OUT_IN]] extended permit tcp object-group [[PLUM-NETS]] any object-group [[PLUM-SVC]] log
+access-list [[PLUM_OUT_IN]] extended permit object-group [[PLUM-SVC]] object [[PLUM-WEB]] object [[PLUM-PUB]]
+access-list [[PLUM_OUT_IN]] extended permit object [[PLUM-APP]] any any
+access-list [[PLUM_OUT_IN]] extended deny ip any any log disable
+access-list [[PLUM_OUT_IN]] extended permit tcp any host 10.1.1.9 eq https time-range [[PLUM-HOURS]] inactive
+access-list [[PLUM_OUT_IN]] line 3 extended permit ip 10.1.0.0 255.255.0.0 any
+access-list [[PLUM_OUT_IN]] remark [[Plum Leeds web access]]
+access-list [[PLUM_OUT_IN]] line 2 remark [[Plum Leeds web access]]
+access-list [[PLUM-SPLIT]] standard permit 10.1.0.0 255.255.0.0
+access-list cached ACL log flows: total 0, denied 0 (deny-flow-max 4096)
+access-list [[PLUM_OUT_IN]]; 12 elements; name hash: 0x1234abcd
+access-group [[PLUM_OUT_IN]] in interface outside
+access-group [[PLUM_OUT_IN]] in interface [[plum-partner]]
+access-group [[PLUM_OUT_IN]] global
+route outside 0.0.0.0 0.0.0.0 10.1.1.9 1
+route outside 0.0.0.0 0.0.0.0 10.1.1.9 1 track 1
+route [[plum-partner]] 10.2.0.0 255.255.0.0 10.1.1.9 1
+ipv6 route outside ::/0 2001:db8::9
+nat (inside,outside) source dynamic any interface
+nat (inside,outside) after-auto source dynamic any interface
+nat (inside,outside) source static [[PLUM-NETS]] [[PLUM-NETS]] destination static [[PLUM-REMOTE]] [[PLUM-REMOTE]] no-proxy-arp route-lookup
+nat (inside,outside) source static [[PLUM-WEB]] interface service [[PLUM-APP]] [[PLUM-APP2]]
+nat (inside,outside) source dynamic [[PLUM-NETS]] pat-pool [[PLUM-PAT]]
+nat ([[plum-partner]],outside) source dynamic any interface
+nat (inside,[[plum-partner]]) source static any any
+nat (any,outside) source dynamic any interface
+group-policy [[PLUM-GP]] internal
+group-policy [[PLUM-GP]] external server-group [[PLUM-ISE]] password {{}}
+group-policy [[PLUM-GP]] attributes ;;  dns-server value 10.1.1.9 ;;  vpn-tunnel-protocol ikev2 ssl-client
+group-policy [[PLUM-GP]] attributes ;;  split-tunnel-policy tunnelspecified ;;  split-tunnel-network-list value [[PLUM-SPLIT]]
+group-policy [[PLUM-GP]] attributes ;;  default-domain value [[plumbank.example]]
+group-policy [[PLUM-GP]] attributes ;;  split-dns value [[plumbank.example]]
+group-policy [[PLUM-GP]] attributes ;;  vpn-filter value [[PLUM-FILTER]]
+group-policy [[PLUM-GP]] attributes ;;  address-pools value [[PLUM-POOL]]
+group-policy [[PLUM-GP]] attributes ;;  group-lock value [[PLUM-VPN]]
+group-policy [[PLUM-GP]] attributes ;;  banner value [[Welcome to Plum Bank]]
+group-policy [[PLUM-GP]] attributes ;;  webvpn ;;   anyconnect profiles value [[PlumProfile]] type user
+group-policy [[PLUM-GP]] attributes ;;  vpn-idle-timeout 30 ;;  vpn-session-timeout none ;;  vpn-simultaneous-logins 3
+group-policy DfltGrpPolicy attributes ;;  vpn-tunnel-protocol ikev1 ikev2 l2tp-ipsec ssl-clientless
+dynamic-access-policy-record DfltAccessPolicy
+dynamic-access-policy-record [[PLUM-DAP]] ;;  priority 10
+ip local pool [[PLUM-POOL]] 10.9.0.1-10.9.0.250 mask 255.255.255.0
+ip verify reverse-path interface outside
+class-map inspection_default ;;  match default-inspection-traffic
+class-map [[PLUM-CM]] ;;  match access-list [[PLUM-ACL]]
+class-map type inspect http match-all [[PLUM-HTTP]] ;;  match request method post
+policy-map global_policy ;;  class inspection_default ;;   inspect dns preset_dns_map ;;   inspect ftp ;;   inspect icmp
+policy-map [[PLUM-PM]] ;;  class [[PLUM-CM]] ;;   police output 1000000
+policy-map type inspect dns preset_dns_map ;;  parameters ;;   message-length maximum client auto
+policy-map type inspect http [[PLUM-HTTPM]] ;;  parameters
+policy-map global_policy ;;  class inspection_default ;;   inspect http [[PLUM-HTTPM]]
+service-policy global_policy global
+service-policy [[PLUM-PM]] interface outside
+regex [[PLUM-RX]] "\.exe"
+time-range [[PLUM-HOURS]] ;;  periodic weekdays 8:00 to 18:00
+banner login [[Property of Plum Bank]]
+banner motd [[Plum Bank Leeds firewall]]
+banner exec [[Authorised users only]] ;; banner exec [[Call Plum helpdesk]]
+context [[PLUM-CTX]] ;;  allocate-interface GigabitEthernet0/1 ;;  config-url disk0:/x.cfg
+admin-context admin
+changeto context [[PLUM-CTX]]
+logging enable ;; logging timestamp ;; logging buffered informational ;; logging trap notifications
+logging host inside 10.1.1.9
+logging host [[plum-partner]] 10.1.1.9 udp/1514
+logging list [[PLUM-LOG]] level warnings
+logging trap [[PLUM-LOG]]
+logging from-address [[asa@plumbank.example]]
+flow-export destination inside 10.1.1.9 2055
+mtu outside 1500
+mtu [[plum-partner]] 1400
+icmp unreachable rate-limit 1 burst-size 1
+icmp permit any inside
+icmp permit any [[plum-partner]]
+ssh 10.1.1.0 255.255.255.0 inside
+ssh 10.1.1.0 255.255.255.0 [[plum-partner]]
+ssh timeout 30 ;; ssh version 2 ;; ssh key-exchange group dh-group14-sha256 ;; ssh stricthostkeycheck
+telnet timeout 5 ;; console timeout 0 ;; management-access inside
+http server enable 8443 ;; http 10.1.1.0 255.255.255.0 management
+asdm image disk0:/asdm-7181.bin ;; no asdm history enable
+arp timeout 14400 ;; no arp permit-nonconnected
+arp outside 10.1.1.9 0011.2233.4455
+timeout xlate 3:00:00 ;; timeout conn 1:00:00 half-closed 0:10:00 udp 0:02:00 sctp 0:02:00 icmp 0:00:02
+threat-detection basic-threat ;; threat-detection statistics access-list
+no threat-detection statistics tcp-intercept
+dhcpd address 10.1.1.10-10.1.1.99 inside ;; dhcpd dns 10.1.1.9 ;; dhcpd enable inside
+dhcpd domain [[plumbank.example]] interface inside
+dhcprelay server 10.1.1.9 inside ;; dhcprelay enable outside
+sla monitor 1 ;;  type echo protocol ipIcmpEcho 10.1.1.9 interface outside ;; sla monitor schedule 1 life forever start-time now
+track 1 rtr 1 reachability
+same-security-traffic permit intra-interface
+sysopt connection tcpmss 1350 ;; no sysopt connection permit-vpn
+ssl server-version tlsv1.2 ;; ssl cipher tlsv1.2 custom "AES256-GCM-SHA384"
+ssl trust-point [[PLUM-TP]] outside
+ftp mode passive ;; clock timezone GST 4 ;; pager lines 24
+call-home ;;  contact-email-addr [[noc@plumbank.example]] ;;  profile CiscoTAC-1 ;;   no active
+prompt hostname context ;; no call-home reporting anonymous
+boot system disk0:/asa9-18-3-smp-k8.bin
+Cryptochecksum:0123456789abcdef0123456789abcdef ;; : end
+Hardware:   ASA5516, 8192 MB RAM, CPU Atom C2000 series 2416 MHz, 1 CPU (8 cores)
+: Serial Number: [[JAD12345678]]
+Serial Number: [[JAD12345678]]
+[[PLUM-ASA-01]] up 100 days 2 hours
+[[PLUM-ASA-01]]# show running-config
+[[PLUM-ASA-01]](config)# snmp-server community {{}}
+[[PLUM-ASA-01]]/pri/act# show failover
+[[PLUM-ASA-01]]/[[PLUM-CTX]]# show conn
+Configuration last modified by [[jkettle]] at 12:01:01.123 GST Wed Dec 30 2026
+Written by [[jkettle]] at 12:01:01.123 GST Wed Dec 30 2026
+Username     : [[jkettle]]                Index        : 1234
+Group Policy : [[PLUM-GP]]                Tunnel Group : [[PLUM-VPN]]
+Assigned IP  : 10.9.0.5               Public IP    : 10.1.1.9 ;; Protocol     : AnyConnect-Parent SSL-Tunnel DTLS-Tunnel
+Dec 30 12:01:01 [[PLUM-ASA-01]] %ASA-6-302013: Built outbound TCP connection 77 for outside:10.1.1.9/443 (10.1.1.9/443) to inside:10.2.2.2/5000 (10.2.2.2/5000)
+Dec 30 12:01:01 h %ASA-6-302013: Built inbound TCP connection 77 for [[plum-partner]]:10.1.1.9/443 (10.1.1.9/443) to inside:10.2.2.2/5000 (10.2.2.2/5000)
+Dec 30 12:01:01 h %ASA-6-302013: Built inbound TCP connection 77 for outside:10.1.1.9/443 (10.1.1.9/443)(LOCAL\[[jkettle]]) to inside:10.2.2.2/5000 (10.2.2.2/5000) ([[jkettle]])
+Dec 30 12:01:01 h %ASA-6-302014: Teardown TCP connection 77 for outside:10.1.1.9/443 to inside:10.2.2.2/5000 duration 0:00:30 bytes 1234 TCP FINs from inside
+Dec 30 12:01:01 h %ASA-6-302014: Teardown TCP connection 77 for outside:10.1.1.9/443 to inside:10.2.2.2/5000 duration 0:00:30 bytes 1234 TCP FINs ([[jkettle]])
+Dec 30 12:01:01 h %ASA-6-305011: Built dynamic TCP translation from inside:10.2.2.2/5000 to outside:10.1.1.9/5000
+Dec 30 12:01:01 h %ASA-4-106023: Deny tcp src outside:10.1.1.9/443 dst inside:10.2.2.2/80 by access-group "[[PLUM_OUT_IN]]" [0x0, 0x0]
+Dec 30 12:01:01 h %ASA-4-106100: access-list [[PLUM_OUT_IN]] denied tcp outside/10.1.1.9(5000) -> inside/10.2.2.2(80) hit-cnt 1 first hit [0x1234abcd, 0x0]
+Dec 30 12:01:01 h %ASA-6-106015: Deny TCP (no connection) from 10.1.1.9/443 to 10.2.2.2/5000 flags FIN ACK on interface outside
+Dec 30 12:01:01 h %ASA-6-106015: Deny TCP (no connection) from 10.1.1.9/443 to 10.2.2.2/5000 flags FIN ACK on interface [[plum-partner]]
+Dec 30 12:01:01 h %ASA-5-111008: User '[[jkettle]]' executed the 'write memory' command.
+Dec 30 12:01:01 h %ASA-5-111010: User '[[jkettle]]', running 'CLI' from IP 10.1.1.9, executed 'show version'
+Dec 30 12:01:01 h %ASA-5-111010: User 'enable_15', running 'CLI' from IP 10.1.1.9, executed 'snmp-server community {{}}'
+Dec 30 12:01:01 h %ASA-6-113012: AAA user authentication Successful : local database : user = [[jkettle]]
+Dec 30 12:01:01 h %ASA-6-113015: AAA user authentication Rejected : reason = Invalid password : local database : user = [[jkettle]] : user IP = 10.1.1.9
+Dec 30 12:01:01 h %ASA-6-113039: Group <[[PLUM-GP]]> User <[[jkettle]]> IP <10.1.1.9> AnyConnect parent session started.
+Dec 30 12:01:01 h %ASA-4-113019: Group = [[PLUM-VPN]], Username = [[jkettle]], IP = 10.1.1.9, Session disconnected. Session Type: SSL, Duration: 0h:01m:00s, Bytes xmt: 1, Bytes rcv: 1, Reason: User Requested
+Dec 30 12:01:01 h %ASA-6-611101: User authentication succeeded: IP address: 10.1.1.9, Uname: [[jkettle]]
+Dec 30 12:01:01 h %ASA-6-605005: Login permitted from 10.1.1.9/5000 to inside:10.1.1.1/ssh for user "[[jkettle]]"
+Dec 30 12:01:01 h %ASA-4-722051: Group <[[PLUM-GP]]> User <[[jkettle]]> IP <10.1.1.9> IPv4 Address <10.9.0.5> IPv6 address <::> assigned to session
+Dec 30 12:01:01 h %ASA-5-713119: Group = 10.1.1.9, IP = 10.1.1.9, PHASE 1 COMPLETED
+Dec 30 12:01:01 h %ASA-1-105005: (Primary) Lost Failover communications with mate on interface inside
+## Written before the rules had seen them
+username [[ptate]] password {{h7Gk2LmNp9QrStUv}} encrypted
+enable password {{}} level 15 encrypted
+tunnel-group [[LDN-Contractors]] ppp-attributes ;;  authentication ms-chap-v2 ;;  no authentication chap
+tunnel-group 10.1.1.9 ipsec-attributes ;;  ikev1 pre-shared-key "{{}}"
+tunnel-group [[LDN-Contractors]] ipsec-attributes ;;  ikev1 radius-sdi-xauth ;;  chain
+tunnel-group-map enable rules ;; tunnel-group-map [[CERTMAP]] 10 [[LDN-Contractors]]
+tunnel-group-map default-group DefaultRAGroup
+crypto ca certificate map [[CERTMAP]] 10 ;;  subject-name attr ou eq [[contractors]]
+crypto ca certificate map [[CERTMAP]] 10 ;;  issuer-name co [[tatecorp]]
+aaa-server SDI (inside) host 10.1.1.9 ;;  sdi-version sdi-5
+aaa-server KRB (inside) host 10.1.1.9 ;;  kerberos-realm [[TATECORP.EXAMPLE]]
+aaa-server NT (inside) host 10.1.1.9 ;;  nt-auth-domain-controller [[tatedc01]]
+aaa-server F (inside) host 10.1.1.9 ;;  start-url https://[[sso.tatecorp.example]]/login ;;  user-parameter uid ;;  password-parameter pw
+aaa-server L (inside) host 10.1.1.9 ;;  sasl-mechanism kerberos [[KRB-GRP]]
+aaa-server L (inside) host 10.1.1.9 ;;  ldap-group-base-dn OU=[[Groups]],DC=[[tatecorp]],DC=example
+aaa mac-exempt match [[MACLIST]] ;; mac-list [[MACLIST]] permit 0011.2233.4455 ffff.ffff.ffff
+aaa authentication include tcp/443 inside 10.0.0.0 255.0.0.0 0.0.0.0 0.0.0.0 [[TATE-RAD]]
+user-identity default-domain [[TATECORP]] ;; user-identity ad-agent aaa-server [[TATE-CDA]]
+access-list [[LDN_IN]] extended permit ip user [[TATECORP]]\[[ptate]] any any
+access-list [[LDN_IN]] extended permit ip user-group [[TATECORP]]\\[[Finance]] any any
+access-list [[LDN_IN]] extended permit tcp host 10.1.1.9 gt 1023 object-group-security [[SGT-A]] any eq 22
+access-list [[LDN_CAP]] ethertype permit bpdu
+access-list [[LDN_WEB]] webtype permit url https://[[intranet.tatecorp.example]]/* log default
+capture [[ptcap]] type raw-data access-list [[LDN_CAP]] interface inside
+capture CAPIN type raw-data interface [[ldn-wifi]] match ip host 10.1.1.9 any
+static (inside,outside) tcp interface https 10.1.1.9 https netmask 255.255.255.255
+global (outside) 1 interface ;; nat (inside) 1 10.0.0.0 255.0.0.0
+nat (inside,outside) 1 source static [[H-LDN-DB]] [[H-LDN-DB]] destination static [[H-DR]] [[H-DR]] description [[DR replication]]
+nat ([[ldn-wifi]],outside) 5 source dynamic [[N-WIFI]] interface dns
+group-policy [[GP-LDN]] attributes ;;  wins-server none ;;  dns-server value 10.1.1.9 10.1.1.10 ;;  password-storage disable
+group-policy [[GP-LDN]] attributes ;;  split-tunnel-all-dns disable ;;  split-dns value [[tatecorp.example]] [[tatelab.example]]
+group-policy [[GP-LDN]] attributes ;;  msie-proxy server value [[proxy.tatecorp.example]]:8080 ;;  msie-proxy method use-server
+group-policy [[GP-LDN]] attributes ;;  vpn-access-hours value [[LDN-DAY]] ;;  periodic-authentication certificate none
+group-policy [[GP-LDN]] attributes ;;  webvpn ;;   url-list value [[LDN-BOOKMARKS]] ;;   homepage none
+group-policy [[GP-LDN]] attributes ;;  client-bypass-protocol disable ;;  nem disable ;;  ip-comp disable ;;  pfs enable
+customization [[LDN-PORTAL]]
+webvpn ;;  character-encoding utf-8 ;;  csd enable ;;  port 4443 ;;  error-recovery disable
+webvpn ;;  auto-signon allow ip 10.1.0.0 255.255.0.0 auth-type all username joe password {{}}
+webvpn ;;  smart-tunnel list [[LDN-APPS]] rdp mstsc.exe platform windows
+webvpn ;;  java-trustpoint [[LDN-CODE]]
+policy-map type inspect dns [[LDN-DNSMAP]] ;;  parameters ;;   id-randomization
+class-map type regex match-any [[LDN-BADURL]] ;;  match regex [[LDN-RX1]]
+match request header host regex class [[LDN-BADURL]]
+tcp-map [[LDN-TCP]] ;;   tcp-options range 19 19 allow ;; policy-map P ;;  class class-default ;;   set connection advanced-options [[LDN-TCP]]
+interface GigabitEthernet0/5 ;;  nameif [[ldn-wifi]] ;;  security-level 10 ;;  pppoe client vpdn group [[BTNET]]
+interface GigabitEthernet0/5 ;;  speed 1000 ;;  duplex full ;;  management-only ;;  zone-member [[ISPZONE]]
+interface Redundant1 ;;  member-interface GigabitEthernet0/1 ;;  nameif outside2
+vpdn group [[BTNET]] localname [[ptate@isp.example]]
+dhcpd option 150 ip 10.1.1.9 ;; dhcpd wins 10.1.1.9 ;; dhcpd lease 3600 ;; dhcpd ping_timeout 50
+snmp-server host-group inside [[NMS-HOSTS]] community {{}} version 2c
+snmp-server user-list [[NMSUSERS]] username [[ptate]]
+smtp-server 10.1.1.9 ;; quota management-session 3 ;; terminal width 80 ;; no pim
+url-server (inside) vendor websense host 10.1.1.9 timeout 30 protocol TCP version 4
+dynamic-filter enable interface outside ;; dynamic-filter updater-client enable
+privilege show level 5 mode exec command running-config
+ssl encryption aes256-sha1 ;; ssl dh-group group14 ;; ssl trust-point [[LDN-CERT]]
+mount [[NAS1]] type cifs ;;  server 10.1.1.9 ;;  share bak ;;  username joe ;;  password {{}} ;;  status enable
+event manager applet [[LDN-BK]] ;;  event timer absolute time 1:00:00 ;;  action 1 cli command "copy /noconfirm running-config ftp://joe:{{}}@10.1.1.9/a"
+scep-enrollment enable ;; crypto ca server ;;  keysize 2048 ;;  passphrase {{}}
+crypto ca server ;;  smtp from-address [[ca@tatecorp.example]] ;;  subject-name-default CN=[[ldn-asa]]
+Dec 30 12:01:01 [[LDN-FW1]] %ASA-3-710003: TCP access denied by ACL from 10.1.1.9/5000 to outside:10.1.1.1/22
+Dec 30 12:01:01 [[LDN-FW1]] %ASA-6-109005: Authentication succeeded for user '[[ptate]]' from 10.1.1.9/0 to 10.2.2.2/0 on interface inside
+Dec 30 12:01:01 [[LDN-FW1]] %ASA-6-716001: Group <[[GP-LDN]]> User <[[ptate]]> IP <10.1.1.9> WebVPN session started.
+Dec 30 12:01:01 [[LDN-FW1]] %ASA-6-113004: AAA user authentication Successful : server =  10.1.1.9 : user = [[ptate]]
+Dec 30 12:01:01 [[LDN-FW1]] %ASA-6-113009: AAA retrieved default group policy ([[GP-LDN]]) for user = [[ptate]]
+Dec 30 12:01:01 [[LDN-FW1]] %ASA-7-609001: Built local-host [[ldn-wifi]]:10.1.1.9
+Dec 30 12:01:01 [[LDN-FW1]] %ASA-5-502103: User priv level changed: Uname: [[ptate]] From: 1 To: 15
+Dec 30 12:01:01 [[LDN-FW1]] %ASA-3-713902: Group = [[LDN-Contractors]], Username = [[ptate]], IP = 10.1.1.9, Removing peer from peer table failed, no match!
+Dec 30 12:01:01 [[LDN-FW1]] %ASA-1-104001: (Secondary) Switching to ACTIVE - Service card in other unit has failed
+TCP outside 10.1.1.9:443 inside 10.2.2.2:5000, idle 0:00:01, bytes 1234, flags UIO
+TCP outside 10.1.1.9:443 [[ldn-wifi]] 10.2.2.2:5000, idle 0:00:01, bytes 1234, flags UIO
+Interface GigabitEthernet0/5 "[[ldn-wifi]]", is up, line protocol is up
+GigabitEthernet0/5       [[ldn-wifi]]               10.1.1.1        255.255.255.0   CONFIG
+S        10.2.0.0 255.255.0.0 [1/0] via 10.1.1.9, [[ldn-wifi]]
+IKEv2 SAs: ;; Session-id:1, Status:UP-ACTIVE, IKE count:1, CHILD count:1 ;; Encr: AES-CBC, keysize: 256, Hash: SHA256, DH Grp:14, Auth sign: PSK, Auth verify: PSK
+    Crypto map tag: [[LDNMAP]], seq num: 10, local addr: 10.1.1.1
+This host: Primary - Active ;;                 Active time: 12345 (sec) ;;                   Interface inside (10.1.1.1): Normal (Monitored)

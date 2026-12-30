@@ -163,7 +163,7 @@ class TestLargeCommunities(_Case):
                 res = sanitize_text(text)
                 out = res.files[0].content
                 self.assertTrue(res.leak_check.passed, res.leak_check.findings)
-                self.assertNotRegex(out, r"(?<!\d)(?:3356|174)(?!\d)")
+                self.assertNotRegex(out, r"(?<![\d.])(?:3356|174)(?!\.?\d)")  # a fake address may hold 174
                 self.assertIn(str(res.session_map.asn_map[3356]), out.splitlines()[-1])
                 self.assertIn(":200", out)  # function and value stay
                 self.assertEqual(rehydrate_text(out, res.session_map).text, text)
@@ -291,11 +291,41 @@ class TestNxos(_Case):
             self.assertNotIn(WORD, self.out(text, mode))
 
 
+class TestAsa(_Case):
+    CONFIG = (": Saved\n:\nASA Version 9.18(3)\n!\nhostname PLUM-ASA\nname 10.1.1.9 PLUM-DC1\ninterface GigabitEthernet0/0\n nameif outside\n"
+              "interface GigabitEthernet0/1\n nameif plum-partner\nobject network PLUM-WEB\n host 10.1.1.9\n"
+              "access-list PLUM_IN extended permit tcp any object PLUM-WEB eq https\naccess-group PLUM_IN in interface plum-partner\n"
+              "nat (plum-partner,outside) source static PLUM-WEB interface\nroute plum-partner 10.2.0.0 255.255.0.0 10.1.1.9 1\n"
+              "banner login Property of Plum Bank\nbanner login Go away\ntunnel-group PLUM-VPN general-attributes\n"
+              " default-group-policy PLUM-GP\nfailover key kettleblue\n: end\n")
+
+    def test_a_config_passes_and_comes_back(self) -> None:
+        res = sanitize_text(self.CONFIG)
+        out = res.files[0].content
+        self.assertEqual((res.files[0].vendor, res.leak_check.findings, res.warnings), ("cisco_asa", [], []))
+        self.assertNotIn("plum", out.lower())
+        self.assertNotIn(WORD, out)
+        for kept in (" nameif outside\n", ",outside) source static ", " interface\nroute ", "failover key <SECRET_REMOVED_001>\n: end\n"):
+            self.assertIn(kept, out)
+        back = rehydrate_text(out, res.session_map).text
+        self.assertEqual(back, self.CONFIG.replace(WORD, "<SECRET_REMOVED_001>"))
+
+    def test_snmp_host_keeps_its_address(self) -> None:
+        head = "ASA Version 9.18(3)\n"
+        for line in ("snmp-server host inside 10.1.1.9 community kettleblue version 2c", "snmp-server host inside 10.1.1.9 poll community 8 kettleblue"):
+            out = self.out(head + line + "\n", "tac")
+            self.assertEqual(out, head + line.replace(WORD, "<SECRET_REMOVED_001>") + "\n")
+
+    def test_the_kind_of_password_stays_readable(self) -> None:
+        out = self.out("ASA Version 9.18(3)\nusername joe password kettleblue encrypted privilege 15\n", "tac")
+        self.assertIn("password <SECRET_REMOVED_001> encrypted privilege 15", out)
+
+
 class TestUnsupportedVendors(unittest.TestCase):
     NXOS = ("version 10.3(3)\nhostname PLUM-N9K\nfeature bgp\nsnmp-server user admin network-admin auth md5 "
             "0x1234567890abcdef1234567890abcdef priv 0x1234567890abcdef1234567890abcdee localizedkey\n")
     SAMPLES = {
-        "cisco_asa": "ASA Version 9.18(3)\nhostname PLUM-ASA\ninterface GigabitEthernet0/0\n nameif outside\n",
+        "cisco_ftd": "NGFW Version 7.2.5\nhostname PLUM-FTD\ninterface GigabitEthernet0/0\n nameif outside\n",
         "cisco_iosxr": "hostname PLUM-XR\ninterface Bundle-Ether10\n ipv4 address 10.1.1.1 255.255.255.0\n",
         "junos": "set system host-name PLUM-J1\nset interfaces ge-0/0/0 unit 0\n",
         "arista_eos": "hostname PLUM-SW1\ninterface Ethernet1\n no switchport\n",

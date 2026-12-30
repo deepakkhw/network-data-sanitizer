@@ -282,7 +282,7 @@ def create_app(access_key: Optional[str] = None) -> Any:
         return {
             "tool_version": TOOL_VERSION,
             "mode": "Standard",
-            "vendors": ["Cisco IOS/IOS-XE", "Cisco NX-OS", "FortiGate", "Extreme EXOS"],
+            "vendors": ["Cisco IOS/IOS-XE", "Cisco NX-OS", "Cisco ASA", "FortiGate", "Extreme EXOS"],
             "outbound_network_calls": False,
         }
 
