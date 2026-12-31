@@ -357,6 +357,43 @@ class TestFtd(_Case):
                 self.assertTrue(res.leak_check.passed)
 
 
+class TestVendorMixUps(_Case):
+    """A line such as "configure firewall ..." must not turn a Cisco device into Extreme EXOS."""
+
+    SNMP = f"snmp-server user jkettle PLUM v3 engineID 80000009 encrypted auth sha {WORD} priv aes 128 {WORD}x9\n"
+    FTD_LINES = ("configure high-availability disable", "configure firewall transparent", "configure ssh-access-list 10.0.0.0/8",
+                 "configure https-access-list 10.0.0.0/8", "> configure firewall routed")
+
+    def test_ftd_commands_alone_and_with_config(self) -> None:
+        head = "Model                     : Cisco Firepower 1120 Threat Defense (78) Version 7.2.4 (Build 165)\n"
+        for line in self.FTD_LINES:
+            for text in (line + "\n", f"{line}\n{self.SNMP}", f"{head}{line}\r\n{self.SNMP}"):
+                for mode in ("standard", "tac"):
+                    with self.subTest(text=text, mode=mode):
+                        res = sanitize_text(text, mode=mode)
+                        self.assertEqual(res.files[0].vendor, "cisco_ftd")
+                        self.assertNotIn(WORD, res.files[0].content)
+
+    def test_clear_cisco_signs_beat_one_configure_line(self) -> None:
+        for vendor, head in (("cisco_ftd", "NGFW Version 7.2.5\n"), ("cisco_asa", "ASA Version 9.18(3)\n"),
+                             ("cisco_nxos", "version 10.3(3) Bios:version 05.47\nfeature bgp\n")):
+            for line in ("configure widget plum", "configure session plum", "configure revert timer 5"):
+                with self.subTest(vendor=vendor, line=line):
+                    self.assertEqual(sanitize_text(f"{head}{line}\n").files[0].vendor, vendor)
+        self.assertEqual(sanitize_text(IOS + "configure revert timer 5\n").files[0].vendor, "cisco_ios")
+
+    def test_exos_stays_exos(self) -> None:
+        for text in ('configure snmp sysName "PLUM"\n', "create vlan plum\n", "configure vlan plum tag 10\nenable stpd s0\n",
+                     "# Module devmgr configuration.\nconfigure vlan plum tag 10\nname 10.1.1.1 x\n"):
+            with self.subTest(text=text):
+                self.assertEqual(sanitize_text(text).files[0].vendor, "exos")
+
+    def test_the_port_after_sshpass_is_not_a_password(self) -> None:
+        out = self.out(IOS + f"sshpass -p {WORD} ssh -p 2222 x\nsshpass -e ssh -p 2222 x\n")
+        self.assertNotIn(WORD, out)
+        self.assertEqual(out.count("ssh -p 2222"), 2)
+
+
 class TestUnsupportedVendors(unittest.TestCase):
     NXOS = ("version 10.3(3)\nhostname PLUM-N9K\nfeature bgp\nsnmp-server user admin network-admin auth md5 "
             "0x1234567890abcdef1234567890abcdef priv 0x1234567890abcdef1234567890abcdee localizedkey\n")

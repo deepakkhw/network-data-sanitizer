@@ -424,3 +424,8 @@ S        10.2.0.0 255.255.0.0 [1/0] via 10.1.1.9, [[ldn-wifi]]
 IKEv2 SAs: ;; Session-id:1, Status:UP-ACTIVE, IKE count:1, CHILD count:1 ;; Encr: AES-CBC, keysize: 256, Hash: SHA256, DH Grp:14, Auth sign: PSK, Auth verify: PSK
     Crypto map tag: [[LDNMAP]], seq num: 10, local addr: 10.1.1.1
 This host: Primary - Active ;;                 Active time: 12345 (sec) ;;                   Interface inside (10.1.1.1): Normal (Monitored)
+logging ftp-server 10.1.1.9 /logs [[jkettle]] {{}}
+logging ftp-server 10.1.1.9 /logs [[jkettle]] 0 {{}}
+logging ftp-server 10.1.1.9 . [[jkettle]] 8 {{q7Rk2Zp9Xw4Lm8Vt==}}
+no logging ftp-server 10.1.1.9 /logs [[jkettle]] {{}}
+logging ftp-bufferwrap

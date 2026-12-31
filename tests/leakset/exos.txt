@@ -469,3 +469,4 @@ configure sntp-client primary 10.1.1.9 key 5
 configure ssl privkey encrypted "{{}}"
 configure stacking ssh-key {{}}
 scp2 [[jkettle]]:{{}}@10.1.1.9:/x.cfg x.cfg
+configure ldap domain plum bind-user svc encrypted password "{{k3ttl3plumtart}}"

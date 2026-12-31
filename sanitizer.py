@@ -738,8 +738,11 @@ class SessionMap:
 _FGT_CONFIG_RE = re.compile(
     r"config(?=\s+(?:system|firewall|router|vpn|user|log|global|vdom|wireless-controller|switch-controller|webfilter|ips|antivirus)\b)")
 _FGT_DEVID_RE = re.compile(r"devid=\"?F[A-Z0-9]{5}")
+# Cisco commands that start with "configure" too; the second line is FTD
+_NOT_EXOS_CONFIGURE = (r"(?!(?:terminal|replace|memory|network|manager|user|multi-instance|revert|session|profile|maintenance|factory-default"
+                       r"|high-availability|firewall|(?:ssh|https)-access-list|disable-https?-access|disable-ssh-access)\b)")
 _EXOS_LINE_RES = (
-    re.compile(r"configure(?=\s+(?!terminal\b|replace\b|memory\b|network\b|manager\b|user\b|multi-instance\b)[a-z]\S*\s+\S)"),
+    re.compile(r"configure(?=\s+" + _NOT_EXOS_CONFIGURE + r"[a-z]\S*\s+\S)"),
     re.compile(r"create(?=\s+(?:vlan|account|bgp|vr|stpd|access-list|snmp|ospf|upm|log)\b)"),
     re.compile(r"enable(?=\s+(?:sharing|ipforwarding|snmpv3|stpd)\b)"),
 )
@@ -771,7 +774,7 @@ def _maybe_exos(text: str) -> bool:
 _VENDOR_SIGNS: Tuple[Tuple[str, "re.Pattern[str]"], ...] = (
     ("cisco_ftd", re.compile(
         r"^NGFW Version \d|^(?:[^%\n]*%)+?FTD-(?:\S+-)?\d-\d+|^access-list CSM_FW_ACL_ |^> ?(?:show|configure|system support) |Threat Defense \(\d+\) Version \d"
-        r"|^(?:> ?)?configure (?:manager|user|multi-instance) [a-z]|^(?:> ?)?configure network (?:hostname|dns|ipv[46]|http-proxy|management-) ?\S"
+        r"|^(?:> ?)?configure (?:manager|user|multi-instance|high-availability|firewall|(?:ssh|https)-access-list) \S|^(?:> ?)?configure network (?:hostname|dns|ipv[46]|http-proxy|management-) ?\S"
         r"|^access-list \S+ (?:line \d+ )?remark rule-id \d+: |^={8,}\[ Rule Set: |^-{8,}\[ Rule: ", re.MULTILINE)),
     ("cisco_asa", re.compile(
         r"^(?:ASA|PIX) Version \d|^: Saved\s*$|^\s+nameif \S|^\s+security-level \d|^same-security-traffic "
@@ -827,6 +830,9 @@ def _vendor_like_ios(text: str) -> Optional[str]:
     return None
 
 
+_EXOS_HEADER_RE = re.compile(r"\bExtremeXOS\b|^# Module \S+ configuration", re.MULTILINE | re.IGNORECASE)
+
+
 def detect_vendor(text: str) -> str:
     """Detect network vendor from configuration, CLI output or syslog."""
     if _maybe_fortigate(text) and re.search(
@@ -837,11 +843,16 @@ def detect_vendor(text: str) -> str:
     ):
         return "fortigate"
     if _maybe_exos(text) and re.search(
-        r"^\s*(?:configure\s+(?!terminal\b|replace\b|memory\b|network\b|manager\b|user\b|multi-instance\b)[a-z]\S*\s+\S|create\s+(?:vlan|account|bgp|vr|stpd|access-list|snmp|ospf|upm|log)\b"
+        r"^\s*(?:configure\s+" + _NOT_EXOS_CONFIGURE + r"[a-z]\S*\s+\S|create\s+(?:vlan|account|bgp|vr|stpd|access-list|snmp|ospf|upm|log)\b"
         r"|enable\s+(?:sharing|ipforwarding|snmpv3|stpd)\b)|\bExtremeXOS\b|^# Module \S+ configuration",
         text,
         re.MULTILINE | re.IGNORECASE,
     ):
+        # A single "configure ..." line is a weak sign: clear signs of a Cisco firewall or Nexus count for more
+        if not _EXOS_HEADER_RE.search(text):
+            cisco = _vendor_like_ios(text.replace("\r\n", "\n") if "\r" in text else text)
+            if cisco in ("cisco_ftd", "cisco_asa", "cisco_nxos"):
+                return cisco
         return "exos"
     other = _vendor_like_ios(text.replace("\r\n", "\n") if "\r" in text else text)
     if other:
@@ -1001,6 +1012,7 @@ _CISCO_SECRETS = _rules(
      + r"(?P<s>\S.*?)(?=\s+role\s+\S+\s*$|(?:\s+(?:encrypted|pbkdf2|nt-encrypted|mschap))?(?:\s+privilege\s+\d+)?\s*$)", "secret_password"),
     ("neighbor", r"\bneighbor\s+\S+\s+password\s+" + _E + _REST, "secret_bgp_md5"),
     ("message-digest-key", r"\bmessage-digest-key\s+\d+\s+(?:md5|sha\S*)\s+" + _E + _V, "secret_ospf_md5"),
+    ("ftp-server", r"\blogging\s+ftp-server\s+\S+\s+\S+\s+\S+\s+" + _E + _V, "secret_password"),  # server, folder, user, password
     ("ntp", r"\bntp\s+authentication-key\s+\d+\s+\S+\s+(?P<s>\S+)(?:\s+(?P<e>\d))?", "secret_ntp_key"),
     ("authentication-key", r"(?<!ntp )\bauthentication-key\s+" + _E + _V, "secret_ospf_auth"),
     ("isis", r"\bisis\s+password\s+" + _E + _V, "secret_isis_password"),
@@ -1119,7 +1131,7 @@ _EXOS_SECRETS = _rules(
      + _V, "secret_isis_password"),
     ("mac-list", r"\bnetlogin\s+(?:add\s+)?mac-list\s+\S+\s+(?:\d{1,2}\s+)?" + _X + r"(?!(?:ports|\d{1,2}\s*$))" + _V,
      "secret_account_password"),
-    ("bind-user", r"\bbind-user\s+(?:\"[^\"]*\"|(?!anonymous\b)\S+)\s+(?:password\s+)?" + _X + _V, "secret_password"),
+    ("bind-user", r"\bbind-user\s+(?:\"[^\"]*\"|(?!anonymous\b)\S+)\s+(?:password\s+)?" + _X + r"(?:password\s+)?" + _V, "secret_password"),
     ("failsafe-account", r"\bconfigure\s+failsafe-account\s+" + _X + r"(?!(?:deny|permit)\b)" + _V, "secret_account_password"),
     ("encrypted-auth", r"\b(?P<x>encrypted-auth)\s+" + _V, "secret_password"),
     ("ntp key", r"\bs?ntp\s+key\s+\d+\s+(?:md5|sha\S*)\s+" + _X + _V, "secret_ntp_key"),
@@ -1161,6 +1173,9 @@ _GENERIC_SECRETS = _rules(
     ("/bot", r"/bot\d+:(?P<s>[\w\-]+)", "secret_url_password"),
     ("curl", r"\bcurl\s(?:.*?\s)?(?-i:-u|--user)\s+[\"']?[^\s:\"']+:(?P<s>[^\s\"']+)", "secret_password"),
     ("scp", r"\bscp2?\s(?:.*?\s)?[\w.\-]+:(?P<s>[^\s@/]+)@[\w.\-\[]", "secret_password"),
+    # Only an option of sshpass itself: "ssh -p 22" further on is a port
+    ("sshpass", r"\bsshpass\s+(?-i:-[ehv]+\s+|-P\s*(?:\"[^\"]*\"|'[^']*'|\S+)\s+)*(?-i:-p)\s*" + _V, "secret_password"),
+    ("sshpass", r"\bsshpass=" + _V, "secret_password"),
     ("aaaa", r"\b(?:ssh-(?:rsa|dss|ed25519)|ecdsa-sha2-\S+|user-key\s+\S+)\s+(?P<s>(?-i:AAAA)[\w+/=]+)", "secret_key"),
     ("snmp", r"\bsnmp(?:walk|get|set|getnext|bulkwalk|bulkget|trap|inform|table|status|df|netstat)\b"
      r"(?:.*?\s)-c\s*" + _V, "secret_snmp_community"),
@@ -1175,7 +1190,7 @@ _GENERIC_SECRETS = _rules(
      r"(?P<s>\"[^\"]*\"|[^\s,;]+)", "secret_key_value"),
     ("bearer", r"\bbearer\s+(?P<s>[A-Za-z0-9._~+/=\-]{8,})", "secret_api_token"),
 )
-_GENERIC_HINTS = ("snmp", "community", "://", "bearer", "authorization", "hook", "/bot", "curl ", "aaaa", "scp")
+_GENERIC_HINTS = ("snmp", "community", "://", "bearer", "authorization", "hook", "/bot", "curl ", "aaaa", "scp", "sshpass")
 _URL_QUERY_RE = re.compile(r"[?&][\w.\-]+=")
 _KV_HINT_RE = re.compile(r"(?:pass|pwd|psk|secret|key|token)\w*\s*[=:]", re.IGNORECASE)
 
@@ -1803,7 +1818,7 @@ _ASA_NAMES = _names(
     ("(", r"\b(?:aaa-server\s+\S+|address-pools?|\w+-server-group)\s+\(" + _IF, "OBJ", "object"),
     (" interface ", r"^\s*(?:capture|access-group|service-policy|crypto|dhcpd|dhcprelay|ip\s+(?:verify|audit)|ntp|icmp|aaa)\s.*\sinterface\s+" + _IF, "OBJ", "object"),
     ("source ", r"^ntp\s+server\s.*?\ssource\s+" + _IF, "OBJ", "object"),
-    (" ", r"^\s*(?:mtu|monitor-interface|arp|failover\s+(?:lan\s+interface|link|interface\s+ip)|(?:snmp-server|logging|flow-export\s+destination)\s+(?:host\s+)?"
+    (" ", r"^\s*(?:mtu|monitor-interface|arp|failover\s+(?:lan\s+interface|link|interface\s+ip)|(?:snmp-server|logging(?!\s+ftp-server\b)|flow-export\s+destination)\s+(?:host\s+)?"
      r"|crypto\s+(?:ikev[12]|isakmp)\s+enable|sysopt\s+noproxyarp|dns\s+domain-lookup|dhcpd\s+enable|dhcprelay\s+enable|http\s+redirect|ssl\s+trust-point\s+\S+)\s*(?<=\s)"
      + _IF + r"(?=\s+(?:[\d:]|[A-Za-z]+[\d/.]+\s*$|client-services|\S+\s+[\da-f]{4}\.)|\s*$)", "OBJ", "object"),
     (" ", r"^\s*(?:ssh|telnet|http|icmp\s+(?:permit|deny)|tftp-server|dhcpd\s+address|dhcprelay\s+server|sla|ip\s+address)\s+\S*[\d.:/\-]+(?:\s+[\d.]+)?\s+" + _IF + r"(?=\s*$)", "OBJ", "object"),
@@ -1880,6 +1895,7 @@ _ASA_NAMES = _names(
     ("context ", r"^\s*(?:admin-context|context|changeto\s+context)\s+" + _N, "OBJ", "object"),
     ("cluster", r"^\s*cluster\s+group\s+" + _N, "OBJ", "object"),
     ("local-unit", r"^\s*local-unit\s+" + _N, "NODE", "hostname"),
+    ("ftp-server", r"\blogging\s+ftp-server\s+\S+\s+\S+\s+" + _N, "USER", "username"),
     ("logging ", r"\blogging\s+(?:list|buffered|trap|asdm|monitor|console|mail|history)\s+(?!(?:emergencies|alerts|critical|errors|warnings|notifications|informational|debugging)\b)" + _N, "OBJ", "object"),
     ("zone", r"^\s*(?:zone|zone-member)\s+" + _N, "OBJ", "object"),
     ("anyconnect", r"\banyconnect\s+profiles\s+(?!value\b)" + _N, "OBJ", "object"),

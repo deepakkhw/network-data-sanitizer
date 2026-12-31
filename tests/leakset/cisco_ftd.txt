@@ -435,3 +435,15 @@ Dec 30 12:01:01 [[LDN-FTD1]] %FTD-1-430003: User: [[TATECORP\ptate]], IngressVRF
 Dec 30 12:01:01 [[LDN-FTD1]] %FTD-1-430004: FileName: [[ldn-payroll.xlsx]], FileSHA256: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef, FileSize: 1234
 Dec 30 12:01:01 [[LDN-FTD1]] %FTD-5-611103: User logged out: Uname: [[ptate]]
 Dec 30 12:01:01 [[LDN-FTD1]] %FTD-6-199018: FTD service started
+logging ftp-server 10.1.1.9 /logs [[jkettle]] {{}}
+logging ftp-server 10.1.1.9 /logs [[jkettle]] 0 {{}}
+logging ftp-server 10.1.1.9 . [[jkettle]] 8 {{q7Rk2Zp9Xw4Lm8Vt==}}
+no logging ftp-server 10.1.1.9 /logs [[jkettle]] {{}}
+logging ftp-bufferwrap
+expert ;; sshpass -p {{}} ssh -p 2222 root@10.1.1.9
+expert ;; sshpass -p '{{}}' scp x.log root@10.1.1.9:/tmp
+expert ;; sshpass -v -p{{}} ssh root@10.1.1.9
+expert ;; export SSHPASS={{}} ;; sshpass -e ssh -p 2222 root@10.1.1.9
+configure high-availability disable ;; snmp-server user [[jkettle]] [[PLUM-GRP]] v3 engineID 80000009 encrypted auth sha {{}} priv aes 128 {{}}
+configure firewall transparent
+configure https-access-list 10.1.1.0/24
