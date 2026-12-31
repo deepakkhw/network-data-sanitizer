@@ -75,7 +75,7 @@
         <div class="about-mode">
           <h3>For AI</h3>
           <p>Removes secrets and replaces IP addresses, hostnames and other names with consistent fake ones. Step 3 puts the real values back into the AI's answer.</p>
-          <p class="muted">Stays visible: the last number of each IPv4 address, subnet masks, VLAN IDs and the network design.</p>
+          <p class="muted">Stays visible: the last number of each IPv4 address, subnet masks, VLAN IDs and the network design. If you tick Keep private IPs, private IPv4 addresses stay real too.</p>
         </div>
         <div class="about-mode">
           <h3>For TAC</h3>
@@ -129,6 +129,10 @@
             <input id="mask-descriptions" type="checkbox" checked />
             Mask Descriptions
           </label>
+          <label class="inline" title="Leave 10.x, 172.16-31.x and 192.168.x addresses as they are. Public IPv4 and all IPv6 addresses are still replaced">
+            <input id="keep-private-ips" type="checkbox" autocomplete="off" />
+            Keep private IPs
+          </label>
         </div>
       </div>
 
@@ -138,11 +142,16 @@
         Vendor detection runs automatically for Cisco IOS/IOS-XE, Cisco NX-OS, Cisco ASA, Cisco FTD, FortiGate, and Extreme EXOS (other vendors are blocked until you accept the risk).
         <em>Mode</em>: <em>For AI</em> hides secrets, addresses and names. <em>For TAC</em> removes only secrets and your sensitive words, so vendor support sees the real network.
         <em>Mask Descriptions</em> replaces free-text descriptions, comments, and SNMP location/contact strings.
+        <em>Keep private IPs</em> leaves 10.x, 172.16-31.x and 192.168.x addresses real. Public IPv4 and all IPv6 addresses are still replaced.
         <em>Additional sensitive words</em> scrubs custom project names or internal keywords on every line.
       </div>
 
       <div id="tac-note" class="banner warn hidden">
         TAC mode removes passwords, SNMP communities, keys and certificates. Real IP addresses, hostnames, usernames and descriptions stay in the output. Send it only to your vendor's support case, not to an AI.
+      </div>
+
+      <div id="private-note" class="banner warn hidden">
+        Real private IPv4 addresses will stay in the output, so the AI sees your customer's internal addressing. Use this for a lab, or when the customer allows it.
       </div>
 
       <div id="drop-zone" class="drop-zone">

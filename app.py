@@ -176,6 +176,7 @@ class LocalSessionStore:
             inputs,
             mode=str(payload.get("mode", "standard")),
             mask_descriptions=mask_descriptions,
+            keep_private_ips=payload.get("keep_private_ips") is True,  # anything unclear means: replace them
             sensitive_words=[str(w) for w in sensitive_words],
         )
         self.overrides = []  # they belonged to the previous run
@@ -196,6 +197,7 @@ class LocalSessionStore:
                 for sf in result.files
             ],
             "mode": result.mode,
+            "private_ipv4_kept": result.private_ipv4_kept,
             "ai_note": result.ai_note,
             "warnings": result.warnings,
             "leak_check": {

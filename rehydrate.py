@@ -290,6 +290,8 @@ def rehydrate_text(
             ip = ipaddress.IPv4Address(raw)
         except ipaddress.AddressValueError:
             return raw
+        if raw in session_map.kept_private:
+            return raw  # a real address from the input, kept on request
         if _is_fake_ipv4_range(ip) and raw not in seen_unknown_addr:
             seen_unknown_addr.add(raw)
             unknown_addresses.append(raw)

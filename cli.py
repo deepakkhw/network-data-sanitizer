@@ -6,6 +6,7 @@ Usage examples:
     python cli.py sanitize router1.cfg --out-dir sanitized_out
     python cli.py sanitize router1.cfg --out-dir sanitized_out --override file_1:42
     python cli.py sanitize router1.cfg --out-dir for_tac --mode tac
+    python cli.py sanitize lab1.cfg --out-dir sanitized_out --keep-private-ips
 
 Security guarantees:
     - No sanitized text is printed or written until the leak check passes, or every
@@ -129,6 +130,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Keep descriptions, comments, banners, and SNMP location/contact unmasked.",
     )
     san.add_argument(
+        "--keep-private-ips",
+        action="store_true",
+        help="Leave private IPv4 addresses (10.x, 172.16-31.x, 192.168.x) real. Public IPv4 and all IPv6 addresses "
+        "are still replaced. Not needed with --mode tac, which keeps every address.",
+    )
+    san.add_argument(
         "--sensitive-word",
         action="append",
         default=[],
@@ -190,6 +197,7 @@ def _run_sanitize(args: argparse.Namespace) -> int:
         inputs,
         mode=args.mode,
         mask_descriptions=not args.no_mask_descriptions,
+        keep_private_ips=args.keep_private_ips,
         sensitive_words=args.sensitive_words,
     )
     try:
@@ -199,6 +207,8 @@ def _run_sanitize(args: argparse.Namespace) -> int:
 
         if result.mode == "tac":
             print("NOTE: TAC mode. Real IP addresses, hostnames and names are still in the output.", file=sys.stderr)
+        elif result.private_ipv4_kept:
+            print("NOTE: Real private IPv4 addresses are still in the output.", file=sys.stderr)
 
         # Warnings never contain secrets
         for warning in result.warnings:

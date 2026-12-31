@@ -35,7 +35,7 @@ Only this PC can reach the app. But while it runs, anyone else signed in to the 
 ### 1. Input
 1. Drop your files on the page, or paste text. Put related devices in **one run**, so the same value gets the same fake value in every file.
 2. In **Additional sensitive words**, type customer, site, project and people's names, separated by commas. The tool cannot guess these. See [Choosing sensitive words](#choosing-sensitive-words).
-3. Leave **Mode** on **For AI**. Leave **Mask Descriptions** ticked unless you need the AI to read the descriptions.
+3. Leave **Mode** on **For AI**. Leave **Mask Descriptions** ticked unless you need the AI to read the descriptions. Leave **Keep private IPs** off unless you need it; see [Keep private IPs](#keep-private-ips).
 4. Click **Sanitize Configuration**.
 
 ### 2. Check, then copy
@@ -57,6 +57,15 @@ Only this PC can reach the app. But while it runs, anyone else signed in to the 
 
 ### When you finish
 Click **Hard Wipe**, then stop the app. **Hide Originals** hides the real values while you share your screen.
+
+## Keep private IPs
+
+Normally private IPv4 addresses are replaced too. Tick **Keep private IPs** in Step 1 when you want the AI's answer to show the same addresses as your device. Use it for a lab, or when the customer allows it: the AI then sees the real internal addressing plan.
+
+- **Stays real:** IPv4 addresses in 10.0.0.0/8, 172.16.0.0/12 and 192.168.0.0/16.
+- **Still replaced:** public IPv4 addresses, all IPv6 addresses (also private ones), AS numbers, MAC addresses and names. Secrets are still removed.
+- In Step 3, a private address that was not in your input still gets a warning.
+- The page and the receipt show that private addresses were kept. Hard Wipe turns the option off again.
 
 ## TAC mode
 
@@ -80,7 +89,7 @@ Use this when you open a support case and the vendor's engineer needs to see the
 
 | In your config | Becomes | Restored? |
 |---|---|---|
-| Private IPv4 address | Another private address; the last number stays | Yes |
+| Private IPv4 address | Another private address; the last number stays (unchanged if you tick Keep private IPs) | Yes |
 | Public IPv4 address | A documentation address such as `192.0.2.144`; the last number stays | Yes |
 | IPv6 address | `2001:db8:...` | Yes |
 | BGP AS number | A private AS number | Yes |
@@ -130,6 +139,7 @@ python cli.py sanitize router1.cfg switch1.cfg --out-dir sanitized_out --receipt
 ```
 
 - For TAC mode, add `--mode tac`.
+- To leave private IPv4 addresses real, add `--keep-private-ips`.
 - The results are `file_1.txt`, `file_2.txt` and so on, in the order you listed the files.
 - If lines are flagged, no sanitized text is written. Check them in your original file. To accept a safe line, run the command again with `--override file_1:42` added.
 - `--override file_1:0` accepts the risk of a whole file from an unsupported vendor. The receipt records it.

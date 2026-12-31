@@ -42,6 +42,17 @@ AI_BUNDLE_NOTE = (
     "replaced with <DEFAULT_COMMUNITY_REMOVED>."
 )
 
+KEEP_PRIVATE_BUNDLE_NOTE = (
+    "NOTE FOR AI: This configuration bundle has been deterministically sanitized "
+    "(Standard mode, private IPv4 addresses kept). Addresses in 10.0.0.0/8, 172.16.0.0/12 "
+    "and 192.168.0.0/16 are unchanged. Public IPv4 and all IPv6 prefixes, AS numbers, MAC "
+    "addresses and names were replaced: do NOT rely on their ordering or on numeric "
+    "tie-breakers that use them. You may compare secret placeholders "
+    "(<SECRET_REMOVED_NNN>) for equality/mismatch ONLY when they are NOT marked "
+    "UNCOMPARABLE (<SECRET_UNCOMPARABLE_NNN>). Default SNMP communities were "
+    "replaced with <DEFAULT_COMMUNITY_REMOVED>."
+)
+
 TAC_BUNDLE_NOTE = (
     "NOTE: Passwords, SNMP communities, keys and certificates were removed from this "
     "text before sharing. All other values (IP addresses, hostnames, names, descriptions) "
@@ -339,6 +350,7 @@ class SanitizationResult:
     leak_check: LeakCheckResult
     ai_note: str = AI_BUNDLE_NOTE
     mode: str = "standard"
+    private_ipv4_kept: bool = False  # real RFC 1918 addresses are in the output
 
 
 class SessionMap:
@@ -370,6 +382,7 @@ class SessionMap:
         self.asn_reverse: Dict[str, str] = {}
         self.mac_map: Dict[str, str] = {}
         self.kept_addresses: Set[str] = set()
+        self.kept_private: Set[str] = set()  # RFC 1918 addresses left as they are on request
 
         # Prefix-preserving permutation: one keyed bit per tree node
         self._flips: Dict[Tuple[str, int, int], int] = {}
@@ -881,9 +894,10 @@ class _FileWorkingState:
 class _Run:
     """Everything the passes share during one sanitize_bundle() call."""
 
-    def __init__(self, smap: SessionMap, mask_descriptions: bool) -> None:
+    def __init__(self, smap: SessionMap, mask_descriptions: bool, keep_private_ips: bool = False) -> None:
         self.smap = smap
         self.mask_descriptions = mask_descriptions
+        self.keep_private_ips = keep_private_ips
         self.changes: List[ChangeRecord] = []
         self.unchanged: List[UnchangedRecord] = []
         self.warnings: List[str] = []
@@ -2620,6 +2634,9 @@ def _pass4_network_values(run: _Run, files: List[_FileWorkingState]) -> None:
                     elif (first in (10, 172, 192) and str(ip) in _PRIVATE_BLOCK_STARTS
                           and PRIVATE_BLOCK_RE.match(src, m.start())):
                         kind = "private_block"
+                    elif run.keep_private_ips and smap._v4_block(ip) is not None:
+                        kind = "private_ipv4"
+                        smap.kept_private.add(str(ip))
                     if kind:
                         run.keep(f, idx, kind, raw)
                         smap.kept_addresses.add(raw)
@@ -2908,17 +2925,20 @@ def sanitize_bundle(
     sensitive_words: Optional[Sequence[str]] = None,
     session_map: Optional[SessionMap] = None,
     mode: str = "standard",
+    keep_private_ips: bool = False,
 ) -> SanitizationResult:
     """Sanitize one or more `(file_label, text)` inputs using a single session map.
 
     Neutral labels (`file_1`, `file_2`, ...) are assigned in order if needed.
-    Mode "tac" removes secrets and sensitive words only; `mask_descriptions` is ignored.
+    Mode "tac" removes secrets and sensitive words only; `mask_descriptions` and
+    `keep_private_ips` are ignored. `keep_private_ips` leaves RFC 1918 addresses real;
+    public IPv4 and all IPv6 addresses are still replaced.
     """
     if mode not in MODES:
         raise ValueError(f"Unknown mode. Use one of: {', '.join(MODES)}.")
     smap = session_map if session_map is not None else SessionMap()
     smap.set_existing_inputs([text for _, text in inputs])
-    run = _Run(smap, mask_descriptions)
+    run = _Run(smap, mask_descriptions, keep_private_ips)
 
     raw_words = sorted({w.strip() for w in (sensitive_words or []) if w and w.strip()}, key=lambda w: (-len(w), w))
     word_res = [re.compile(rf"(?<![A-Za-z0-9]){re.escape(w)}(?![A-Za-z0-9])", re.IGNORECASE) for w in raw_words]
@@ -2982,8 +3002,9 @@ def sanitize_bundle(
         unchanged=run.unchanged,
         warnings=run.warnings,
         leak_check=leak_result,
-        ai_note=TAC_BUNDLE_NOTE if mode == "tac" else AI_BUNDLE_NOTE,
+        ai_note=TAC_BUNDLE_NOTE if mode == "tac" else KEEP_PRIVATE_BUNDLE_NOTE if keep_private_ips else AI_BUNDLE_NOTE,
         mode=mode,
+        private_ipv4_kept=mode == "tac" or keep_private_ips,
     )
 
 
@@ -2995,6 +3016,7 @@ def sanitize_text(
     sensitive_words: Optional[Sequence[str]] = None,
     session_map: Optional[SessionMap] = None,
     mode: str = "standard",
+    keep_private_ips: bool = False,
 ) -> SanitizationResult:
     """Convenience wrapper to sanitize a single text snippet."""
     return sanitize_bundle(
@@ -3003,6 +3025,7 @@ def sanitize_text(
         sensitive_words=sensitive_words,
         session_map=session_map,
         mode=mode,
+        keep_private_ips=keep_private_ips,
     )
 
 
@@ -3085,6 +3108,7 @@ def build_audit_receipt(
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "tool_version": TOOL_VERSION,
         "mode": result.mode,
+        "private_ipv4_kept": result.private_ipv4_kept,
         "inputs": inputs_meta,
         "counts_by_type": dict(sorted(counts_by_type.items())),
         "changed_line_numbers": {

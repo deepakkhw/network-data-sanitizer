@@ -16,7 +16,7 @@ This tool runs on your own PC and has two modes:
 | Use it for | Asking an AI | A vendor support case |
 | Passwords, keys, SNMP communities, certificates | Removed | Removed |
 | Your own list of sensitive words | Removed | Removed |
-| IP addresses, AS numbers, MAC addresses | Replaced with fake ones | **Stay real** |
+| IP addresses, AS numbers, MAC addresses | Replaced with fake ones (you can keep private IPv4 addresses) | **Stay real** |
 | Hostnames, usernames, VLAN, VRF, ACL and policy names | Replaced with fake ones | **Stay real** |
 | Descriptions, comments and banners | Masked (you can turn this off) | **Stay real** |
 | Restoring real values in the answer | Yes, except secrets | Not needed |
@@ -38,6 +38,7 @@ In For AI mode, the fake addresses are different in every session. Subnet relati
 ## Features
 
 - Two modes: For AI and For TAC
+- Optional **Keep private IPs** for labs: private IPv4 addresses stay real, everything else is still replaced (For AI)
 - One mapping across all files in a run, so the same device gets the same fake name everywhere (For AI)
 - Passwords, keys and SNMP communities are removed and never restored
 - A leak check that blocks copying when a line looks suspicious, or holds a long random-looking value
@@ -88,6 +89,8 @@ Choose **For AI** or **For TAC** under **Mode** in Step 1. On the command line, 
 ```powershell
 python cli.py sanitize router1.cfg --out-dir sanitized_out --mode tac
 ```
+
+To leave private IPv4 addresses (10.x, 172.16-31.x, 192.168.x) real in For AI mode, tick **Keep private IPs** or add `--keep-private-ips`. It is off by default.
 
 ## Known limits
 

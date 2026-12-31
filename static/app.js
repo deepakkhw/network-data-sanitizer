@@ -42,6 +42,8 @@
   const rawTextarea = el("raw-input");
   const sensitiveWordsInput = el("sensitive-words");
   const maskDescToggle = el("mask-descriptions");
+  const keepPrivateToggle = el("keep-private-ips");
+  const privateNote = el("private-note");
   const modeSelect = el("mode-select");
   const tacNote = el("tac-note");
   const vendorBadge = el("vendor-badge");
@@ -185,6 +187,7 @@
     multicast: "Multicast address",
     netmask: "Subnet mask",
     private_block: "Whole private range",
+    private_ipv4: "Private IPv4 address (kept)",
     software_version: "Software version",
     tunnel_key: "Tunnel key number",
     unspecified: "Unspecified address (0.0.0.0)",
@@ -480,7 +483,13 @@
     const tac = modeSelect.value === "tac";
     tacNote.classList.toggle("hidden", !tac);
     maskDescToggle.disabled = tac; // TAC mode keeps descriptions
+    keepPrivateToggle.disabled = tac; // and every address
+    privateNote.classList.toggle("hidden", tac || !keepPrivateToggle.checked);
   }
+  keepPrivateToggle.addEventListener("change", () => {
+    showMode();
+    inputChanged();
+  });
   modeSelect.addEventListener("change", () => {
     showMode();
     inputChanged();
@@ -489,6 +498,9 @@
   // The mode the result on screen was made with, whatever the selector says now
   function isTacResult() {
     return Boolean(lastSanitize) && lastSanitize.mode === "tac";
+  }
+  function keptPrivate(data) {
+    return data.mode !== "tac" && data.private_ipv4_kept === true;
   }
   rawTextarea.addEventListener("keydown", (event) => {
     if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
@@ -804,7 +816,9 @@
     } else if (lastSanitize.leak_check.passed) {
       leakBanner.textContent = isTacResult()
         ? "Secret check PASSED (0 findings). Real IP addresses and names are still in this output: for vendor TAC only. Human verification is still required."
-        : "Leak check PASSED (0 findings). Human verification is still required.";
+        : keptPrivate(lastSanitize)
+          ? "Leak check PASSED (0 findings). Real private IPv4 addresses were kept, as you chose. Human verification is still required."
+          : "Leak check PASSED (0 findings). Human verification is still required.";
       leakBanner.className = "banner ok";
       setStripLeak("ok", "Leak Check: Passed (0)");
     } else if (pending > 0) {
@@ -902,6 +916,7 @@
       data.mode === "tac" ? "TAC mode: real IPs and names kept" : `${countOf(changes.length - secretCount, "identifier")} masked`,
       `${countOf(secretCount, "secret")} removed`,
       countOf((data.files || []).length, "file"),
+      ...(keptPrivate(data) ? ["private IPs kept"] : []),
     ].join(" · ");
     resultSummary.classList.remove("hidden");
   }
@@ -1160,6 +1175,7 @@
           files: filesPayload,
           mode: modeSelect.value,
           mask_descriptions: maskDescToggle.checked,
+          keep_private_ips: keepPrivateToggle.checked,
           sensitive_words: sensitiveWords,
         }),
       });
@@ -1424,6 +1440,7 @@
     summaryFilterInput.value = "";
     restorableOnlyToggle.checked = false;
     modeSelect.value = "standard";
+    keepPrivateToggle.checked = false;
     showMode();
     rawTextarea.readOnly = false;
     shownRows = [];
