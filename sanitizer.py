@@ -1478,6 +1478,7 @@ _CSM_LINE_RE = re.compile(r"\bremark rule-id \d+: |^ description Auto Generated 
 _DESC_RULES: Dict[str, List["re.Pattern[str]"]] = {
     "cisco_ios": [
         re.compile(_P + r"(?:description|snmp-server\s+(?:location|contact|chassis-id)|street-?address|customer-id|contract-id)\s+(?P<d>\S.*?)\s*$", re.IGNORECASE),
+        re.compile(r"^\s*Description:\s+(?P<d>\S.*?)\s*$", re.IGNORECASE),  # show interfaces, show ip bgp neighbors
         re.compile(r"^\s*(?:neighbor|ipv?6?\s+prefix-list)\s+\S+\s+description\s+(?P<d>\S.*?)\s*$", re.IGNORECASE),
         re.compile(r"^\s*(?:access-list\s+\S+\s+(?:line\s+\d+\s+)?|\d+\s+)?remark\s+(?P<d>\S.*?)\s*$", re.IGNORECASE),
         re.compile(r"^\s*!+\s*(?!(?:Command: show |Time: |Running configuration last done at: |NVRAM config last updated at: ))(?P<d>[^!\s].*?)\s*$"),
@@ -1495,7 +1496,7 @@ _DESC_RULES: Dict[str, List["re.Pattern[str]"]] = {
                    r"(?P<d>\"[^\"]*\"|\S.*?)\s*$", re.IGNORECASE),
         re.compile(r"^\s*configure\s+banner\s+(?:(?:before-login|after-login|during-login|acknowledge|save-to-configuration)\s+)*"
                    r"(?P<d>\"[^\"]*\"|(?!(?:before|after|during)-login|acknowledge|save-to)\S.*?)\s*$", re.IGNORECASE),
-        re.compile(r"^\s*#+\s*(?!Module \S+ configuration)(?P<d>[^#\s].*?)\s*$"),
+        re.compile(r"^\s*#+\s*(?!Module \S+ configuration|String\s+\(or # VLANs\))(?P<d>[^#\s].*?)\s*$"),
     ],
 }
 _DESC_HINT_RE = re.compile(r"[!#]|desc|remark|set\s|string|sysloc|syscon|banner|location|contact|chassis", re.IGNORECASE)
@@ -1543,7 +1544,7 @@ def _pass3a_descriptions(run: _Run, f: _FileWorkingState) -> None:
         patterns = _DESC_RULES["asa"] + patterns
     if f.family == "unknown":
         # `!` and `#` comment markers are too ambiguous in unknown text
-        patterns = _DESC_RULES["cisco_ios"][:3] + _DESC_RULES["fortigate"] + _DESC_RULES["exos"][:1]
+        patterns = _DESC_RULES["cisco_ios"][:4] + _DESC_RULES["fortigate"] + _DESC_RULES["exos"][:1]
 
     def _collapse(start: int, end: int, head: str, body: str, tail: str) -> None:
         tok = _mask_text(run, f, start, body)
@@ -1701,7 +1702,33 @@ _CISCO_NAMES = _names(
     ("hostname", _P + r"(?:hostname|switchname)\s+" + _N, "NODE", "hostname"),
     ("switchname", _P + r"switchname\s+" + _N, "NODE", "hostname"),
     ("domain", r"\bip\s+domain[\s\-](?:name|list)\s+(?:vrf\s+\S+\s+)?" + _N, "DOMAIN", "domain"),
-    ("domain", r"\bvtp\s+domain\s+" + _N, "DOMAIN", "domain"),
+    ("domain", r"\bvtp\s+domain\s+(?!name\s*:)" + _N, "DOMAIN", "domain"),
+    ("domain name", r"^\s*VTP\s+Domain\s+Name\s*:\s+" + _N, "DOMAIN", "domain"),
+    # lines of `show` output
+    ("service-policy", r"^\s*service-policy(?:\s+(?:input|output))?\s*:\s+" + _N, "POLICY", "policy"),
+    ("class-map:", r"^\s*class-map:\s+" + _N, "POLICY", "policy"),
+    ("map", r"^\s*(?:policy\s+map|class\s+map\s+match-(?:any|all))\s+" + _N, "POLICY", "policy"),
+    ("access list", r"^\s*(?:(?:extended|standard|reflexive|role-based)\s+)?(?:ip|ipv6|mac|arp)\s+access\s+list\s+" + _N, "ACL", "acl"),
+    ("member of peer-group", r"\bmember\s+of\s+peer-group\s+" + _KVN, "OBJ", "object"),
+    ("advertisements is", r"\broute\s+map\s+for\s+.*?\badvertisements\s+is\s+" + _N, "RMAP", "route_map"),
+    ("filter list is", r"\bfilter\s+list\s+is\s+" + _N, "ACL", "acl"),
+    ("vlan:", r"\bvlan:\s+\d+\s+\((?P<n>[^()]+)\)", "VLAN", "vlan_name"),
+    ("user-name:", r"^\s*User-Name:\s+" + _N, "USER", "username"),
+    ("auditsessionid", r"\bAuditSessionID\s+\S+\s+user\s+" + _N, "USER", "username"),
+    ("sensor-group", r"^\s*sensor-group\s+(?!\d+\b)" + _N, "OBJ", "object"),
+    ("trustpoint", r"^\s*(?:associated\s+)?trustpoints?:\s+" + _N, "OBJ", "object"),
+    ("(profile", r"\(profile\s+" + _KVN, "OBJ", "object"),
+    ("access list is", r"\b(?:outgoing|inbound|outbound|incoming)\s+(?:common\s+)?access\s+list\s+is\s+(?!not\b)" + _N, "ACL", "acl"),
+    ("routing table:", r"^\s*routing\s+table:\s+" + _N, "VRF", "vrf"),
+    ("pool ", r"^\s*pool\s+(?P<n>[^\s:]+)\s*:", "OBJ", "object"),
+    ("group name is", r"\bgroup\s+name\s+is\s+" + _KVN, "OBJ", "object"),
+    ("flow ", r"^\s*flow\s+(?:record|exporter|monitor|sampler):\s+" + _N, "OBJ", "object"),
+    ("-ipv", r"^\s*EIGRP-IPv[46]\s+VR\((?P<n>[^()\s]+)\)", "OBJ", "object"),
+    ("tag ", r"^(?:IS-IS\s+)?Tag\s+(?P<n>[^\s:]+):\s*$", "OBJ", "object"),
+    ("nve", r"^nve\d+\s.*\sL3\s+\[" + _KVN, "VRF", "vrf"),
+    ("role:", r"^\s*Role:\s+(?!(?:primary|secondary|active|standby|master|slave|member|none)\b)" + _N, "OBJ", "object"),
+    ("for vrf", r"\bfor\s+VRF\s+" + _KVN, "VRF", "vrf"),
+    ("profile:", r"^\s*Profile:\s+" + _N, "OBJ", "object"),
     ("domain-name", r"^\s*domain-name\s+" + _N, "DOMAIN", "domain"),
     ("vrf", r"\b(?-i:vrf)\s+(?:(?:definition|forwarding|member|context|instance|selection\s+source)\s+)?"
      r"(?!(?:definition|forwarding|member|context|instance|selection|upgrade-cli|receive|detail)\b)" + _N, "VRF", "vrf"),
@@ -1771,6 +1798,7 @@ _CISCO_NAMES = _names(
     ("role", r"(?:^\s*role\s+name|\busername\s.*?\srole)\s+(?!(?:network-admin|network-operator|vdc-admin|vdc-operator|priv-\d+|dev-ops)\b)" + _N, "OBJ", "object"),
     ("access-list", r"^\s*(?:mac|arp|ip\s+as-path)\s+access-list\s+(?:extended\s+)?" + _N, "ACL", "acl"),
     ("match", r"^\s*match\s+(?:as-path|community|extcommunity)\s+" + _N, "ACL", "acl"),
+    ("vfi", r"^\s*l2(?:vpn)?\s+vfi\s+(?:context\s+)?" + _N, "OBJ", "object"),
     ("sampler", r"\bsampler\s+" + _N, "OBJ", "object"),
     ("rsakeypair", r"\brsakeypair\s+" + _N, "OBJ", "object"),
     ("label", r"\bcrypto\s+key\s.*?\slabel\s+" + _N, "OBJ", "object"),
@@ -1892,6 +1920,10 @@ _ASA_NAMES = _names(
     ("type inspect", r"\b(?:class|policy)-map\s+type\s+(?:inspect|regex)\s+(?:\S+\s+)??(?:match-(?:any|all)\s+)?" + _N + r"\s*$", "OBJ", "object"),
     ("inspect ", r"^\s*inspect\s+\S+\s+" + _N, "OBJ", "object"),
     ("regex ", r"^\s*(?:match\s+(?:.*?\s)?)?regex\s+(?:class\s+)?" + _N, "OBJ", "object"),
+    # show conn, show service-policy
+    (":", r"^(?:TCP|UDP|ICMP|ESP|GRE|SCTP)\s+" + _IF + r"(?=:[\d.]+/)", "OBJ", "object"),
+    (":", r"^(?:TCP|UDP|ICMP|ESP|GRE|SCTP)\s+[^\s:]+:[\d.]+/\d+(?:\s*\([^)]*\))?\s+" + _IF + r"(?=:[\d.]+/)", "OBJ", "object"),
+    ("interface ", r"^\s*Interface\s+" + _IF + r"(?=:\s*$)", "OBJ", "object"),
     ("context ", r"^\s*(?:admin-context|context|changeto\s+context)\s+" + _N, "OBJ", "object"),
     ("cluster", r"^\s*cluster\s+group\s+" + _N, "OBJ", "object"),
     ("local-unit", r"^\s*local-unit\s+" + _N, "NODE", "hostname"),
@@ -1906,6 +1938,8 @@ _ASA_NAMES = _names(
     ("uname", r"\buname\s*[:=]\s*" + _KVN, "USER", "username"),
     ("user", r"\b(?:user|username)\s+<(?P<n>[^<>\s]+)>", "USER", "username"),
     ("user", r"\buser\s+(?P<n>'[^'\s]+')", "USER", "username"),
+    ("connection", r"\bBuilt\s.*\sconnection\s.*\s\((?P<n>[A-Za-z][^\s()]*)\)\s*$", "USER", "username"),
+    ("url-list", r"\burl-list\s+value\s+" + _N, "OBJ", "object"),
     ("group", r"\b(?:tunnel\s?group|group\s?policy|group)\s+<(?P<n>[^<>\s]+)>", "OBJ", "object"),
     ("group", r"\b(?:tunnel\s?group|group\s?policy|group)\s*[=:]\s*" + _KVN, "OBJ", "object"),
     ("\\", r"\((?P<n>[\w.\-]+)\\[^\s()]+\)", "DOMAIN", "domain"),
@@ -1941,6 +1975,8 @@ _FTD_NAMES = _names(
     ("[ rule:", r"\[\s+Rule:\s+" + _FMC_NAME + r"(?=\s+\])", "OBJ", "object"),
     (" : ", r"^\s*(?:Intrusion Policy|Variable Set|File Policy|SSL Policy|Identity Policy|Prefilter Policy|DNS Policy|(?:Source|Destination|Ingress|Egress) (?:Zones?|Networks|Ports)|Users|URLs|URL Category|Realm)"
      r"\s+:\s+" + _FMC_NAME + r"(?=\s+\(|\s*$)", "OBJ", "object"),
+    ("policy", r"^\s*(?:(?:Access|Intrusion|SSL|Identity|Prefilter|DNS)\s+)?Policy\s*:\s+" + _FMC_NAME + r"(?=\s*$)", "OBJ", "object"),
+    ("rule name", r"^\s*Rule\s+Name\s*:\s+" + _FMC_NAME + r"(?=\s*$)", "OBJ", "object"),
     ("rule-id", r"\bremark\s+rule-id\s+\d+:\s+(?:[A-Z\d]+\s+)*(?:POLICY|RULE):\s+" + _FMC_NAME + r"(?=\s+-\s+(?:Mandatory|Default)\s*$|\s*$)", "OBJ", "object"),
     (" ifc ", r"\bifc\s+" + _IF, "OBJ", "object"),
     ("rule", r"\brule(?:\s+order\s+\d+)?,\s+(?:id\s+\d+\s+)?(?P<n>'[^']+')", "OBJ", "object"),
@@ -1955,7 +1991,32 @@ _FTD_NAMES = _names(
 _CISCO_VLAN_RE = re.compile(r"^\s*vlan\s+\d[\d,\-]*\s*$", re.IGNORECASE)
 _CISCO_NAME_RE = re.compile(r"^\s*name\s+" + _N, re.IGNORECASE)
 
+_FGT_PORT = r"(?!(?:port|wan|lan|dmz|internal|mgmt|ha|modem|fortilink|wifi|npu|loopback|any|root)[\d\-_/.]*(?:[\s,]|$))"
+_FGT_NAMES = _names(
+    # tunnel output: diagnose vpn tunnel list, diagnose vpn ike gateway list, get vpn ipsec tunnel summary, IKE debug
+    ("name=", r"^\s*name=" + _KVN + r"(?=\s+ver=\d)", "OBJ", "object"),
+    ("proxyid=", r"^\s*proxyid=" + _KVN + r"(?=\s+proto=)", "OBJ", "object"),
+    ("name:", r"^\s*name:\s+" + _FGT_PORT + r"(?P<n>'[^']*'|\S+)(?=\s*$|\s+mode:)", "OBJ", "object"),
+    ("== [", r"^\s*==\s*\[\s+" + _FGT_PORT + r"(?P<n>\S+)(?=\s+\])", "OBJ", "object"),
+    # debug flow, diagnose firewall auth list
+    ("received a packet", r"\bfrom\s+" + _FGT_PORT + r"(?P<n>[A-Za-z][\w.\-]*?)(?=\.\s)", "VLAN", "vlan_name"),
+    ("ipsec interface-", r"\bIPsec\s+interface-(?P<n>[\w.\-]+)", "OBJ", "object"),
+    ("find a route", r"\bvia\s+" + _FGT_PORT + r"(?P<n>[A-Za-z][\w.\-]*)", "VLAN", "vlan_name"),
+    (", ", r"^\d+\.\d+\.\d+\.\d+,\s+(?P<n>[A-Za-z][^\s,]*)\s*$", "USER", "username"),
+    ("server:", r"^\s+server:\s+" + _N + r"(?=\s*$)", "OBJ", "object"),
+    ("group_name:", r"\bgroup_name:\s+" + _N, "OBJ", "object"),
+    ("ha cluster index", r"^\s*(?:Primary|Secondary|Master|Slave)\s*:\s+" + _KVN, "NODE", "hostname"),
+    ("selectors", r"^\s*(?P<n>'[^']+')(?=\s+[\d.]+:\d+\s+selectors)", "OBJ", "object"),
+    ("ike ", r"^\s*(?:\S+\s+\S+\s+)?ike\s+(?:V=[\w\-]+:)?\d+:(?P<n>[A-Za-z][\w.\-]*)(?=:)", "OBJ", "object"),
+    ("connected, ", r"\bis\s+directly\s+connected,\s+" + _FGT_PORT + _KVN, "VLAN", "vlan_name"),
+    (" via ", r"\]\s+via\s+[\d.]+,\s+" + _FGT_PORT + r"(?P<n>[A-Za-z][^\s,]*)", "VLAN", "vlan_name"),
+)
+
 _EXOS_NAMES = _names(
+    ("with name", r"^\s*VLAN\s+Interface\s+with\s+name\s+" + _N, "VLAN", "vlan_name"),
+    ("stpd:", r"^\s*Stpd:\s+" + _N, "OBJ", "object"),
+    ("policy:", r"^\s*Policy:\s+" + _N, "POLICY", "policy"),
+    ("ldap", r"\bldap\s+domain\s+(?!(?:default|add|delete)\b)" + _N, "OBJ", "object"),
     ("sysname", r"\bsnmp\s+sysname\s+" + _N, "NODE", "hostname"),
     ("account", r"\bcreate\s+account\s+\S+\s+" + _N, "USER", "username"),
     ("account", r"\bconfigure\s+account\s+" + _N, "USER", "username"),
@@ -1964,7 +2025,7 @@ _EXOS_NAMES = _names(
     ("snmpv3", r"\bsnmpv3\s+add\s+(?:group|access|target-addr|target-params|mib-view|notify|filter-profile|filter)\s+(?:hex\s+)?" + _N, "OBJ", "object"),
     ("snmpv3", r"\b(?:param|read-view|write-view|notify-view|group|tag-list)\s+(?:hex\s+)?" + _N, "OBJ", "object"),
     ("engine-id", r"\bengine-id\s+" + _N, "SERIAL", "serial"),
-    ("vlan", r"\bvlan\s+(?!(?:add|delete|tag|vid|vlan-list|name|id|statistics)\b)" + _N, "VLAN", "vlan_name"),
+    ("vlan", r"\bvlan\s+(?!(?:add|delete|tag|vid|vlan-list|name|id|statistics|interface\s+with\s+name)\b)" + _N, "VLAN", "vlan_name"),
     ("vr", r"\b(?:vr|vrf|virtual-router)\s+" + _N, "VRF", "vrf"),
     ("access-list", r"\b(?:configure|create|delete)\s+access-list\s+(?!(?:add|delete|zone|rule-compression|vlan-acl-precedence|width|network-zone)\b)" + _N, "POLICY", "policy"),
     ("access-list", r"\baccess-list\s+(?:add|delete)\s+" + _N, "POLICY", "policy"),
@@ -2001,14 +2062,18 @@ _GENERIC_NAMES = _names(
     ("vpntunnel", r"\bvpntunnel=" + _KVN, "OBJ", "object"),
     ("devid", r"\bdevid=" + _KVN, "SERIAL", "serial"),
     ("vd=", r"\bvd=" + _KVN, "OBJ", "object"),
-    ("name", r"\b(?:system|switch|host|sys)\s?name\s*:\s*(?P<n>[A-Za-z][^\s(.,]*)", "NODE", "hostname"),
+    ("name", r"\b(?:system|switch|host|sys)\s?name\s*:\s*\"?(?P<n>[A-Za-z][^\s(.,\"]*)", "NODE", "hostname"),
     ("device id", r"\bdevice\s+id\s*:\s*(?P<n>[A-Za-z][^\s(.,]*)", "NODE", "hostname"),
     ("device id", r"\bdevice\s+id\s*:\s*[\w.\-]+\((?P<n>[A-Z]{3}\w{8})\)", "SERIAL", "serial"),
     ("(config", r"^\s*(?P<n>[A-Za-z][\w.\-]*)\(config[\w\-]*\)#", "NODE", "hostname"),
-    ("s", r"^(?:\*\s*)?(?P<n>[A-Za-z][\w\-]*(?:\.(?!\d)[\w\-]+)*)(?:\.\d+)?\s*(?:\([\w\- ]+\))?\s*[#>$]\s*"
-     r"(?:show|sh|ping|traceroute|debug|diagnose|execute|terminal|configure|copy|clear|get|config|exec|diag|exit|end)\b", "NODE", "hostname"),
+    ("s", r"^(?:\*\s*)?(?:Slot-\d+\s+)?(?P<n>[A-Za-z][\w\-]*(?:\.(?!\d)[\w\-]+)*)(?:\.\d+)?\s*(?:\([\w\- ]+\))?\s*[#>$]\s*"
+     r"(?:show|sh|ping|traceroute|debug|diagnose|execute|terminal|configure|copy|clear|get|config|exec|diag|exit|end"
+     r"|conf|wr|write|reload|more|dir|enable|disable|no|do|undebug|test|telnet|ssh|logout|quit|set|unset|edit|next|abort|append|delete|rename|move|select"
+     r"|create|unconfigure|save|upload|download|refresh|check|run|reboot|disable|changeto|packet-tracer|capture|attach|switchto|install)\b", "NODE", "hostname"),
 )
 _PROMPT_HINT_RE = re.compile(r"^[^\s].{0,80}[#>$]\s*[a-z]")
+# A prompt with nothing after it, and FortiGate's "HOST (interface) #"
+_EMPTY_PROMPT_RE = re.compile(r"^(?:\*\s*)?(?:Slot-\d+\s+)?(?P<n>[A-Za-z][\w\-]{2,}(?:\.(?!\d)[\w\-]+)*)(?:\.\d+)?(?:\s?\([\w\- ]+\)\s?)?\s?[#>]\s*$")
 
 _SERIAL_HINT_RE = re.compile(r"serial|s/n|\bsn\b|board id|F[A-Z][A-Z0-9]{10}\d{4}|F[A-Z]{2}-VM", re.IGNORECASE)
 _SERIAL_RES = [
@@ -2023,7 +2088,7 @@ _FGT_REF_RE = re.compile(
     r"^(\s*set\s+(member|srcaddr6?|dstaddr6?|service|poolname|groups?|users?|srcintf|dstintf|interface|associated-interface"
     r"|device|vdom|phase1name|proxyid-src-name|ldap-server|radius-server|tacacs\+-server|authserver|usergroup|authusrgrp"
     r"|exclude-member|security-exempt-list|route-map-(?:in|out)|prefix-list-(?:in|out)|distribute-list-(?:in|out)"
-    r"|md5-keychain|vpntunnel|traffic-shaper(?:-reverse)?|per-ip-shaper|server-name|[\w\-]+-profile|ips-sensor|application-list|dst|src"
+    r"|md5-keychain|vpntunnel|traffic-shaper(?:-reverse)?|per-ip-shaper|server-name|internet-service6?(?:-src)?-(?:custom|group|custom-group)|[\w\-]+-profile|ips-sensor|application-list|dst|src"
     r"|match-ip-address|match-interface|servercert|ssl-certificate|group-name|ssid|sslvpn-portal|portal|certificate|schedule|server-cert)\s+)(.*)$",
     re.IGNORECASE,
 )
@@ -2034,6 +2099,8 @@ _FGT_EDIT_RE = re.compile(r"^\s*edit\s+" + _N, re.IGNORECASE)
 _FGT_SETNAME_RE = re.compile(r"^\s*set\s+name\s+" + _N, re.IGNORECASE)
 _FGT_SKIP_EDIT = ("system replacemsg", "system custom-language", "system session-helper", "firewall internet-service",
                   "firewall service category", "dlp ")
+# These start like a built-in list but hold the user's own names
+_FGT_OWN_SERVICES = frozenset({"firewall internet-service-custom", "firewall internet-service-group", "firewall internet-service-custom-group"})
 _PORT_NAME_RE = re.compile(
     r"^(?:port|wan|lan|dmz|internal|mgmt|ha|modem|fortilink|wifi|npu\w*|x|s|a|b|loopback|any|ssl\.\w+|l2t\.\w+|naf\.\w+|virtual-wan-link)[\d\-_/.]*$",
     re.IGNORECASE)
@@ -2042,7 +2109,7 @@ _LDAP_PART_RE = re.compile(r"\b(dc|cn|ou|o|uid)=([^,\"=]+)", re.IGNORECASE)
 
 # Built-in names that identify nobody and carry meaning for the reader
 _BUILTIN_NAMES = frozenset("""
-any all none always never default global root local console line enable login exec null management mgmt n/a unknown
+id vid any all none always never default global root local console line enable login exec null management mgmt n/a unknown
 network-admin network-operator vdc-admin vdc-operator
 defaultragroup defaultl2lgroup defaultwebvpngroup dfltgrppolicy dfltaccesspolicy dfltcustomization defaultdns global_policy inspection_default
 preset_dns_map migrated_dns_map_1 csm_fw_acl_ dontresolve default-set inside outside dmz any4 any6
@@ -2119,6 +2186,133 @@ def _can_propagate(name: str) -> bool:
     return len(name) >= 3 or (len(name) == 2 and any(c.isdigit() for c in name) and name[0].isalpha())
 
 
+# ---- names in the columns of `show` tables ----
+# A group's name says what the column holds; a digit after it keeps the names apart.
+_COLUMN_KINDS = {
+    "node": ("NODE", "hostname"), "vlan": ("VLAN", "vlan_name"), "vrf": ("VRF", "vrf"),
+    "user": ("USER", "username"), "obj": ("OBJ", "object"), "desc": ("DESC", "description"),
+}
+_PORT = r"(?:[A-Z][A-Za-z\-]*[ ]?\d[\d/.:]*|mgmt\d|\d+(?:[:/]\d+)*)"
+_PORT_STATE = (r"(?:connected|notconnec\w*|disabled|err-?dis\w*|inactive|monitor\w*|suspend\w*|suspnd|sfpAbsent|xcvr\w+|noOperMem\w*|linkFl\w+"
+               r"|down|up|faulty|channelDo\w*|adminCfg\w*|sfpInvali\w*|routed)")
+_PORT_VLAN = r"(?:trunk|routed|f-path|unassigned|\d{1,4}|--|monitoring|suspended|pvlan\S*)"
+
+
+def _table(header: str, *rows: str) -> Tuple["re.Pattern[str]", Tuple["re.Pattern[str]", ...]]:
+    return re.compile(header, re.IGNORECASE), tuple(re.compile(r) for r in rows)
+
+
+# (header line, row patterns). The first row pattern that matches decides; one without groups means "no name here".
+_TABLES = (
+    _table(r"\s*VLAN\s+Name\s+Status\b", r"\s*\d{1,4}\s+(?P<vlan>\S.*?)\s+(?:active|suspend\w*|act/\S+|sus/\S+)(?:\s|$)"),
+    _table(r"\s*Port\s+Name\s+Status\s+Vlan\b", rf"\s*{_PORT}\s+{_PORT_STATE}\s+{_PORT_VLAN}(?:\s|$)",
+           rf"\s*{_PORT}\s+(?P<desc>\S.*?)\s+{_PORT_STATE}\s+{_PORT_VLAN}(?:\s|$)"),
+    _table(r"\s*Interface\s+Status\s+Protocol\s+Description\b",
+           r"\s*\S+\s+(?:up|down|admin(?:istratively)?\s+down|deleted|reset)\s+(?:up|down)(?:\s+\([^)]*\))?\s+(?P<desc>\S.*?)\s*$"),
+    _table(r"\s*(?:Port|Interface)\s+(?:Type\s+Speed\s+)?Description\s*$", rf"\s*{_PORT}\s+(?:eth\s+\S+\s+)?(?P<desc>\S.*?)\s*$"),
+    # A name of 20 characters or more touches the next column
+    _table(r"\s*Device[ \-]ID\s+Local\s+Int\w*", r"(?P<node>[\w.\-]{20})(?=[A-Z][a-z]+\d[\d/.]*\s+\d+\s)",
+           rf"(?P<node>[A-Za-z0-9][\w.\-]*)\s+{_PORT}\s+\d+\s"),
+    _table(r"\s*Name\s+Default\s+RD\s+(?:Protocols\s+)?Interfaces\b", r"\s{0,4}(?P<vrf>\S+)\s+(?:<not set>|[\d.]+:\d+)"),
+    _table(r"\s*VRF-Name\s+VRF-ID\s+State\b", r"(?P<vrf>\S+)\s+\d+\s+(?:Up|Down)\b"),
+    _table(r"\s*Interface\s+VRF-Name\s+VRF-ID\b", r"\S+\s+(?P<vrf>\S+)\s+\d+\s"),
+    _table(r"\s*Interface\s+Name\s+(?:Security|IP address)\b", r"\s*\S+\s+(?!diagnostic\s)(?P<obj>\S+)\s+(?:\d{1,3}\s*$|\d+\.\d+\.\d+\.\d+\s|unassigned\b)"),
+    _table(r"\s*Line\s+User\s+Host\(s\)", r"[\s*]*\d+\s+(?:vty|con|aux|tty)\s+\d+\s+(?!idle\s)(?P<user>\S+)\s+\S+\s+(?:\d|never)"),
+    _table(r"\s*(?:Number of APs|AP Name\s+\S)", 
+           r"(?P<node>[A-Za-z][\w.\-]*)\s+\d+\s+\S+\s+(?:[\da-f.:]{12,17}\s+){1,2}(?P<obj>\S.*?)\s{2,}", r"(?P<node>[A-Za-z][\w.\-]*)\s+\d+\s"),
+    _table(r"\s*ID\s+Profile Name\s+SSID\s", r"\s*\d+\s+(?P<obj1>\S.*?)\s{2,}(?P<obj2>\S.*?)\s+(?:UP|DOWN)\b"),
+    _table(r"\s*System Id\s+Type\s+Interface\b", r"\s*(?P<node>[A-Za-z][\w.\-]*)\s+(?:L1|L2|L1L2)\s"),
+    # Extreme EXOS
+    _table(r"\s*User Name\s+Access\s+LoginOK\b", r"\s*(?P<user>\S+)\s+(?:R/W|RO)\*?\s+\d"),
+    _table(r"\s*Name\s+VID\s+Protocol\b", r"(?P<vlan>\S+)\s+\d{1,4}\s+\S"),
+    _table(r"\s*Port\s+Neighbor\s+Neighbor-ID\b", r"\s*\S+\s+(?P<node>\S+)\s+(?:[0-9A-Fa-f]{2}:){7}"),
+    _table(r"\s*Port\s+Neighbor Chassis ID\s", r"\s*\d\S*\s.*\s\d+\s+\d+\s+(?P<node>[A-Za-z]\S*)\s*$"),
+    _table(r"\s*Port\s+Device-Id\s+Hold", r"\s*\d\S*\s+(?P<node>\S+)\s+\d+\s"),
+    _table(r"\s*Port\s+Display\s+VLAN Name\b", r"\s*\d+(?::\d+)?\s+(?:\(\d+\)\s+)?[ED]\s",
+           r"\s*\d+(?::\d+)?\s+(?:(?P<desc>\S.*?)\s{2,}|\S+\s+)?(?:\(\d+\)|(?P<vlan>[^\s(]\S*))\s+[ED]\s"),
+    # FortiGate
+    _table(r"\s*Index\s+User\s+Group\b", r"\s*\d+\s+(?P<user>\S+)\s+(?P<obj>\S+)\s"),
+    _table(r"\s*NAME\s+REMOTE-GW\s+PROXY-ID", r"(?P<obj>\S+)\s+\d+\.\d+\.\d+\.\d+"),
+)
+_NEIGHBOUR_HEADER = _TABLES[4][0]
+_WRAPPED_NODE_RE = re.compile(rf"(?P<node>[A-Za-z0-9][\w.\-]*)\s*\n\s+{_PORT}\s+\d+\s")
+_ANY_TABLE_RE = re.compile("^(?:" + "|".join(h.pattern for h, _rows in _TABLES) + ")", re.IGNORECASE | re.MULTILINE)
+_PROMPT_LINE_RE = re.compile(r"[\w.\-/@*:~ ]+(?:\([\w\- ]+\))?\s?[#>](?:\s|$|[a-z])")
+_DEFAULT_COLUMN_RE = re.compile(r"-+|VLAN\d{4}|(?:fddi|token-ring|fddinet|trnet|trcrf|trbrf)-default|default location|n/?a|none", re.IGNORECASE)
+
+# line number -> (the line as it was read, [(start, end, kind)])
+ColumnNames = Dict[int, Tuple[str, List[Tuple[int, int, str]]]]
+
+
+def _find_column_names(f: _FileWorkingState) -> ColumnNames:
+    """Find names by their table column. Runs before other names change the text."""
+    found: ColumnNames = {}
+    blob = "\n".join(f.lines)
+    if not _ANY_TABLE_RE.search(blob):
+        return found
+    starts = _line_starts(f.lines)
+    for h in _ANY_TABLE_RE.finditer(blob):
+        first = bisect_right(starts, h.end() - 1) - 1
+        header, rows = next((hd, rw) for hd, rw in _TABLES if hd.match(f.lines[first]))
+        any_row = False
+        for i in range(first + 1, len(f.lines)):
+            line = f.lines[i]
+            if not line or line.isspace():
+                if any_row:
+                    break
+                continue
+            m = next((x for x in (rx.match(line) for rx in rows) if x), None)
+            if m is None and header is _NEIGHBOUR_HEADER and i + 1 < len(f.lines):
+                m = _WRAPPED_NODE_RE.match(f"{line}\n{f.lines[i + 1]}")
+            if m is None:
+                if _PROMPT_LINE_RE.match(line):
+                    break
+                continue
+            any_row = True
+            spans = [(*m.span(g), g.rstrip("0123456789")) for g, v in m.groupdict().items()
+                     if v and not _DEFAULT_COLUMN_RE.fullmatch(v) and not _ANY_PLACEHOLDER_RE.search(v)]
+            if spans:
+                found[f.nums[i]] = (line, sorted(spans, reverse=True))
+    return found
+
+
+def _pass3c_columns(run: _Run, f: _FileWorkingState, found: ColumnNames) -> None:
+    """Replace the names that `_find_column_names` saw, unless another pass already did."""
+    if not found:
+        return
+    smap = run.smap
+    full_names = [(real.lower(), tok) for real, tok in smap.known_hostnames.items()]
+    for idx, num in enumerate(f.nums):
+        if num not in found:
+            continue
+        before, spans = found[num]
+        for start, end, kind in spans:  # from right to left, so earlier positions stay valid
+            name = before[start:end]
+            line = f.lines[idx]
+            if line[: end] != before[: end]:
+                m = re.search(rf"(?<![\w\-]){re.escape(name)}(?![\w\-])", line)
+                if m is None:
+                    continue
+                start, end = m.span()
+            if kind == "desc":
+                if not run.mask_descriptions:
+                    continue
+                f.lines[idx] = line[:start] + _mask_text(run, f, idx, name) + line[end:]
+                continue
+            if not _is_maskable_name(smap, name):
+                continue
+            prefix, cat = _COLUMN_KINDS[kind]
+            low = name.lower()
+            full = next((tok for real, tok in full_names if len(low) >= 6 and real != low and real.startswith(low)), None) if kind == "node" else None
+            known = name in smap.forward
+            tok = smap.get_or_create_token(name, prefix, cat, track=full is None)
+            if full and not known:
+                run.warnings.append(f"{f.label}: Possible truncated hostname masked as {tok}; it may be the start of {full}.")
+            run.change(f, idx, cat, name, tok)
+            gap = " " if line[end : end + 1].isalnum() else ""  # the next column touched the name
+            f.lines[idx] = line[:start] + tok + gap + line[end:]
+
+
 def _pass3c_names(run: _Run, f: _FileWorkingState) -> None:
     """Find names where they are defined or referenced and replace them in place."""
     smap = run.smap
@@ -2129,6 +2323,8 @@ def _pass3c_names(run: _Run, f: _FileWorkingState) -> None:
             rules += (_FTD_NAMES if f.vendor == "cisco_ftd" else []) + _ASA_NAMES
     if f.speaks("exos"):
         rules += _EXOS_NAMES
+    if f.speaks("fortigate"):
+        rules += _FGT_NAMES
     in_vlan = False
     cisco, fortigate = f.speaks("cisco_ios"), f.speaks("fortigate")
     seen = "\n".join(f.lines).lower()
@@ -2167,7 +2363,7 @@ def _pass3c_names(run: _Run, f: _FileWorkingState) -> None:
         if fortigate:
             s = low.lstrip()
             block, path = f.ctx[idx]
-            if s.startswith("edit ") and block and not block.startswith(_FGT_SKIP_EDIT):
+            if s.startswith("edit ") and block and (not block.startswith(_FGT_SKIP_EDIT) or block in _FGT_OWN_SERVICES):
                 m = _FGT_EDIT_RE.match(new)
                 name = _strip_quotes(m.group("n")) if m else ""
                 if m and not (block == "system interface" and _PORT_NAME_RE.match(name)):
@@ -2252,6 +2448,10 @@ def _pass3c_names(run: _Run, f: _FileWorkingState) -> None:
                 new = _apply(idx, new, rx, prefix, cat)
         if ("#" in new or ">" in new or "$" in new) and _PROMPT_HINT_RE.match(new):
             new = _apply(idx, new, _GENERIC_NAMES[-1][1], "NODE", "hostname")
+        elif new.rstrip()[-1:] in ("#", ">"):
+            m = _EMPTY_PROMPT_RE.match(new)
+            if m and m.group("n").lower() not in _CLI_WORDS:
+                new = _apply(idx, new, _EMPTY_PROMPT_RE, "NODE", "hostname")
         # "F" is for Fortinet serials, which the masking pattern only accepts in capitals
         if (("F" in new or "serial" in low or "sn" in low or "s/n" in low or "board id" in low or not plain)
                 and _SERIAL_HINT_RE.search(new)):
@@ -2725,6 +2925,7 @@ _LONG_VALUE_RE = re.compile(r"[^\s\"'<>]{12,}")
 _SEGMENT_RE = re.compile(r"[^\-_./:,=()\[\]{}|\\@;]+")  # names are joined with these, so a change there means nothing
 _PIECE_RE = re.compile(r"[A-Z]?[a-z]+|[A-Z]+|\d+|[^A-Za-z0-9]")
 _HEX_DUMP_RE = re.compile(r"(?<![\w.:\-])[0-9A-Fa-f]{2}(?:[ :\-]{1,3}[0-9A-Fa-f]{2}){11,}(?![\w.:\-])")  # a key or hash, byte by byte
+_MAC_COLUMNS_RE = re.compile(r"(?:(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2} *)+")  # two MAC addresses side by side in a table
 _HEX_RUN_RE = re.compile(r"(?:0[xX])?[0-9A-Fa-f]{16,}")
 _ODD_SYMBOL_RE = re.compile(r"[!#$%&*+~^?@;|\\`=]")
 _SHELL_PROMPT_RE = re.compile(r"[\w.\-]+@[\w.\-]+:[~/][\w./~\-]*[$#]")
@@ -2854,7 +3055,8 @@ def run_leak_check(files: List[SanitizedFile], smap: SessionMap) -> LeakCheckRes
         starts = _line_starts(lines)
         random_lines = {bisect_right(starts, m.start()) - 1 for m in _LONG_VALUE_RE.finditer(blanked)
                         if _looks_random(m.group(0)) and not blanked.endswith("FileSHA256: ", 0, m.start())}  # a file's hash in an FTD log
-        random_lines.update(bisect_right(starts, m.start()) - 1 for m in _HEX_DUMP_RE.finditer(blanked))
+        random_lines.update(bisect_right(starts, m.start()) - 1 for m in _HEX_DUMP_RE.finditer(blanked)
+                            if not _MAC_COLUMNS_RE.fullmatch(m.group(0)))
         for i in random_lines:
             if not _RANDOM_IS_NORMAL_RE.search(lines[i]):
                 _add(sf.file_label, nums[i], "random_value", "A long random-looking value that no rule recognised.")
@@ -2983,12 +3185,15 @@ def sanitize_bundle(
 
     if mode == "standard":
         _collect_prefixes(run, files)
+        columns = [_find_column_names(f) for f in files]
         if mask_descriptions:
             for f in files:
                 _pass3a_descriptions(run, f)
             _pass3b_description_copies(run, files)
         for f in files:
             _pass3c_names(run, f)
+        for f, found in zip(files, columns):
+            _pass3c_columns(run, f, found)
         _pass3d_propagate_names(run, files)
         for f in files:
             _pass3e_fqdns(run, f)
