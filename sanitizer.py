@@ -1764,7 +1764,7 @@ _CISCO_NAMES = _names(
     ("aaa ", r"\baaa\s+(?:authentication|authorization|accounting)\s+(?:login|enable|ppp|dot1x|exec|network|connection|system|commands\s+\d+)\s+" + _N, "OBJ", "object"),
     ("aaa ", r"\bgroup\s+(?:server\s+\S+\s+)?(?!(?:server|policy)\b|<)" + _N, "OBJ", "object"),
     ("login authentication", r"\blogin\s+authentication\s+" + _N, "OBJ", "object"),
-    ("neighbor", r"^\s*neighbor\s+" + _N, "OBJ", "object"),
+    ("neighbor", r"^\s*neighbor\s+(?!V\s+AS\b)" + _N, "OBJ", "object"),
     ("peer-group", r"\bneighbor\s+\S+\s+peer-group\s+" + _N, "OBJ", "object"),
     ("router eigrp", r"^\s*router\s+eigrp\s+" + _N, "OBJ", "object"),
     ("pool", r"\b(?:dhcp|local|nat(?:\s+(?:inside|outside))?)\s+pool\s+" + _N, "OBJ", "object"),
@@ -2240,6 +2240,47 @@ _ANY_TABLE_RE = re.compile("^(?:" + "|".join(h.pattern for h, _rows in _TABLES) 
 _PROMPT_LINE_RE = re.compile(r"[\w.\-/@*:~ ]+(?:\([\w\- ]+\))?\s?[#>](?:\s|$|[a-z])")
 _DEFAULT_COLUMN_RE = re.compile(r"-+|VLAN\d{4}|(?:fddi|token-ring|fddinet|trnet|trcrf|trbrf)-default|default location|n/?a|none", re.IGNORECASE)
 
+# Rows pasted without their header line. Every other column has to fit, because no header confirms them.
+_LPORT = r"(?:[A-Z][A-Za-z\-]*[ ]?\d[\d/.:]*|mgmt\d)"  # a port that starts with a letter
+_CAPS = r"(?:[A-Za-z](?:[ ,]{1,2}[A-Za-z])*)"  # neighbour capabilities: R S I / B,R
+_SPEED = r"(?:a-)?(?:full|half|auto)\s+(?:a-)?(?:auto|\d+(?:\.\d+)?G?)(?:\s|$)"
+_ASA_PORT = r"(?:(?:Gigabit|TenGigabit|Fast|FortyGigabit|TwentyFiveGigE|HundredGigE)?Ethernet|Management|Port-channel|Redundant|Vlan|BVI|Tunnel|Internal-Data)\d[\d/.]*"
+_LOOSE_ROWS = tuple((vendor, tuple(re.compile(r) for r in rows)) for vendor, rows in (
+    ("cisco_ios", (
+        rf"\s*\d{{1,4}}\s+(?P<vlan>\S.*?)\s+(?:active|suspended|act/l?shut|act/unsup|sus/l?shut)(?:\s+{_LPORT}(?:,\s*{_LPORT})*,?)?\s*$",
+        rf"\s*{_LPORT}\s+{_PORT_STATE}\s+{_PORT_VLAN}\s+{_SPEED}",
+        rf"\s*{_LPORT}\s+(?P<desc>\S.*?)\s+{_PORT_STATE}\s+{_PORT_VLAN}\s+{_SPEED}",
+        rf"\s*{_LPORT}\s{{2,}}(?:up|down|admin(?:istratively)? down|deleted|reset)\s{{2,}}(?:up|down)\s{{2,}}(?P<desc>\S.*?)\s*$",
+        rf"\s*{_LPORT}\s+eth\s+(?:\d+G?|auto|\d+M?)\s+(?P<desc>\S.*?)\s*$",
+        rf"(?P<node>[\w.\-]{{20}})(?=[A-Z][a-z]+\d[\d/.]*\s+\d+\s+{_CAPS}\s)",
+        rf"(?P<node>[A-Za-z0-9][\w.\-]*)\s+{_LPORT}\s+\d{{1,5}}\s+{_CAPS}\s{{2,}}\S",
+        r"\s{0,4}(?P<vrf>\S+)\s+(?:<not set>|[\d.]+:\d+)\s+ipv[46](?:,ipv[46])*(?:\s|$)",
+        r"(?P<vrf>\S+)\s+\d+\s+(?:Up|Down)\s+(?:--|\S.*)\s*$",
+        rf"{_LPORT}\s+(?P<vrf>\S+)\s+\d+\s+--\s*$",
+        r"[\s*]*\d+\s+(?:vty|con|aux|tty)\s+\d+\s+(?!idle\s)(?P<user>\S+)\s+\S+\s+(?:\d\d:\d\d:\d\d|never|\d+[dwy]\S*)",
+        rf"\s*(?P<node>[A-Za-z][\w.\-]*)\s+(?:L1|L2|L1L2)\s+{_LPORT}\s+\d+\.\d+\.\d+\.\d+\s",
+        r"(?P<node>[A-Za-z][\w.\-]*)\s+\d+\s+\S+\s+(?:[\da-f.:]{12,17}\s+){2}(?P<obj>\S.*?)\s{2,}",
+        r"\s*\d+\s+(?P<obj1>\S.*?)\s{2,}(?P<obj2>\S.*?)\s+(?:UP|DOWN)\s+\[",
+    )),
+    ("asa", (
+        rf"\s*{_ASA_PORT}\s+(?!diagnostic\s)(?P<obj>[A-Za-z]\S*)\s+(?:\d{{1,3}}\s*$|\d+\.\d+\.\d+\.\d+\s+\d+\.\d+\.\d+\.\d+\s)",
+    )),
+    ("exos", (
+        r"(?P<vlan>\S+)\s+\d{1,4}\s+(?:\d+\.\d+\.\d+\.\d+\s*/\d+|-{10,})\s*\S*\s+(?:ANY|IP|\S+)\s+\d+\s*/\d+",
+        r"\s*\d\S*\s+(?P<node>\S+)\s+(?:[0-9A-Fa-f]{2}:){7}[0-9A-Fa-f]{2}\s",
+        r"\s*\d\S*\s+(?:\(\d\)\s*)?(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}\s+\S+\s+\d+\s+\d+\s+(?P<node>[A-Za-z]\S*)\s*$",
+        r"\s*\d+(?::\d+)?\s+(?:\(\d+\)\s+)?[ED]\s+(?:A|R|NP|L)(?:\s|$)",
+        r"\s*\d+(?::\d+)?\s+(?:(?P<desc>\S.*?)\s{2,}|\S+\s+)?(?:\(\d+\)|(?P<vlan>[^\s(]\S*))\s+[ED]\s+(?:A|R|NP|L)(?:\s|$)",
+        r"\s*(?P<user>\S+)\s+(?:R/W|RO)\*?\s+\d+\s+\d+\s*$",
+    )),
+    ("fortigate", (
+        r"\s*\d+\s+(?P<user>\S+)\s+(?P<obj>\S+)\s+\d+\(\d+\)\s+\d+\s+\d+\.\d+\.\d+\.\d+\s",
+        r"(?P<obj>\S+)\s+\d+\.\d+\.\d+\.\d+(?::\d+)?\s+\S+\s+(?:up|down)\b",
+    )),
+))
+_LOOSE_WRAPPED_RE = re.compile(rf"(?P<node>[A-Za-z0-9][\w.\-]*(?:\([A-Z0-9]+\))?)\s*\n\s{{5,}}{_LPORT}\s+\d{{1,5}}\s+{_CAPS}\s{{2,}}\S")
+_COLUMNS_RE = re.compile(r"[^\s](?: {2,}| *\t)[^\s]")  # a gap between two columns
+
 # line number -> (the line as it was read, [(start, end, kind)])
 ColumnNames = Dict[int, Tuple[str, List[Tuple[int, int, str]]]]
 
@@ -2248,8 +2289,6 @@ def _find_column_names(f: _FileWorkingState) -> ColumnNames:
     """Find names by their table column. Runs before other names change the text."""
     found: ColumnNames = {}
     blob = "\n".join(f.lines)
-    if not _ANY_TABLE_RE.search(blob):
-        return found
     starts = _line_starts(f.lines)
     for h in _ANY_TABLE_RE.finditer(blob):
         first = bisect_right(starts, h.end() - 1) - 1
@@ -2269,11 +2308,149 @@ def _find_column_names(f: _FileWorkingState) -> ColumnNames:
                     break
                 continue
             any_row = True
-            spans = [(*m.span(g), g.rstrip("0123456789")) for g, v in m.groupdict().items()
-                     if v and not _DEFAULT_COLUMN_RE.fullmatch(v) and not _ANY_PLACEHOLDER_RE.search(v)]
-            if spans:
-                found[f.nums[i]] = (line, sorted(spans, reverse=True))
+            found[f.nums[i]] = (line, _column_spans(m))
+    loose = [rx for vendor, rows in _LOOSE_ROWS for rx in rows
+             if (f.vendor in _ASA_LIKE or f.family == "unknown" if vendor == "asa" else f.speaks(vendor))]
+    for i in _column_lines(blob, starts):
+        line = f.lines[i]
+        if f.nums[i] in found or "://" in line:
+            continue
+        m = next((x for x in (rx.match(line) for rx in loose) if x), None)
+        if m:
+            found[f.nums[i]] = (line, _column_spans(m))
+        elif i and line[0] == " " and f.nums[i - 1] not in found and f.speaks("cisco_ios"):
+            m = _LOOSE_WRAPPED_RE.match(f"{f.lines[i - 1]}\n{line}")
+            if m:
+                found[f.nums[i - 1]] = (f.lines[i - 1], _column_spans(m))
+                found[f.nums[i]] = (line, [])
     return found
+
+
+def _column_spans(m: "re.Match[str]") -> List[Tuple[int, int, str]]:
+    """The names in a table row, from right to left. Empty when the row holds none."""
+    return sorted(((*m.span(g), g.rstrip("0123456789")) for g, v in m.groupdict().items()
+                   if v and not _DEFAULT_COLUMN_RE.fullmatch(v) and not _ANY_PLACEHOLDER_RE.search(v)), reverse=True)
+
+
+def _column_lines(blob: str, starts: List[int]) -> List[int]:
+    """Index of every line that has a gap between columns."""
+    out: List[int] = []
+    for m in _COLUMNS_RE.finditer(blob):
+        i = bisect_right(starts, m.start()) - 1
+        if not out or out[-1] != i:
+            out.append(i)
+    return out
+
+
+# ---- output with a layout that no rule knows ----
+# Names cannot be told from ordinary words there, so the engineer is told where to look.
+_NAME_LABEL = (r"(?:name|user|username|group|policy|profile|host|hostname|description|location|contact|owner|customer|site|tenant|zone|domain|vrf|realm"
+               r"|map|list|pool|server|neighbou?r|peer|device|system|tunnel|vlan|ssid|template|object|filter|context|subscriber|station|caller|branch|connector|responsible|member|account|label|alias|comment|person|(?:registered|assigned|belongs|licensed|issued) to)s?")
+_NAME_LABEL_RE = re.compile(rf"(?:^|(?<=\s\s)|(?<=, ))[ \t]*(?:[A-Za-z][\w\-/]*[ \-_]){{0,4}}{_NAME_LABEL}(?:[ \-_](?:name|id|in use|applied))?[ \t]*(?::|=(?=[ \t]))[ \t]*"
+                            r"(?P<v>[^\s,;][^,;\n]*?)(?=[ \t]{2,}|[ \t]*(?:[,;]|$))", re.IGNORECASE | re.MULTILINE)
+# Any other label, when the value has the shape of a name: "Automation stitch: LEEDS-alert"
+_ANY_LABEL_RE = re.compile(r"^[ \t]*[A-Za-z][\w \-/]{1,40}?[ \t]*:[ \t]+(?P<v>[A-Za-z][\w.\-]*)[ \t]*$", re.MULTILINE)
+_NAME_HEADING_RE = re.compile(rf"\b{_NAME_LABEL}\b", re.IGNORECASE)
+_CELL_RE = re.compile(r"\S+(?: \S+)*")
+_SHAPED_NAME_RE = re.compile(r"(?=[\w.\-]*[\-_])(?=[\w.\-]*[A-Z\d])(?=[\w.\-]*[A-Za-z]{2})[A-Za-z][\w.\-]*[A-Za-z\d]")
+# Hardware models, optics, ciphers and interface names look like names but identify nobody
+_NOT_A_NAME_RE = re.compile(
+    r"(?-i:(?:WS|AIR|N\dK|N\d{2}|C\d{3,}\w*|ISR|ASR|ASA|FPR|SFP|QSFP|GLC|PWR|NIM|FG|FGT|FS|FAP|AP\d{3,}|CP|VG|IE)(?:-|\d)[\w.\-]*|\d*G?[Bb]ase[\w\-]*|[A-Z\d]*-?\d+G(?:[Bb]ase)?(?:-\w+)*)"
+    r"|(?:AES|SHA|MD5|HMAC|DH|ECDH\w*|RSA|ESP|AH|TLS\w*|DES|3DES|IKE\w*|IPSEC|IPV[46]|UTC|GMT|VR|PID|SPI)[\-_][\w.\-]*"
+    r"|CAT\d\w*|(?:up|down|non)-\w+|access-list|(?-i:[A-Z]\w*[\-_](?:Address|Type|Time|Id|ID|Name|State|Status|Count|Port))"
+    r"|port-?channel\d*|(?:\w*Ethernet|Gig?|Gig|Te|Ten|Fa|Fas|Eth?|Hu|Fo|Twe?|Two|Fi|App?|Se|Ser|Po|Vl|Vlan|Lo|Loop\w*|Tu|Tunnel|Vi|Vt|BVI?|BDI|nve|Null|port|wan|mgmt|Slot|Serial|Management)-?\d[\d/.:]*"
+    r"|(?-i:(?:not|non|pre|post|un|auto|multi|re|sub|in|out|up|down|on|off|per|end|full|half|read|write|point|admin)-[a-z\-]+|[a-z]+_[a-z_]+|mm_\w+|MM_\w+|qm_\w+|QM_\w+)"
+    r"|act|yes|no|ok|n/?a|nil|empty|true|false|on|off|open|closed|idle|normal|good|bad|failed|success\w*|complete\w*|configured|automatic|manual|auto|enabled|disabled|ready|running"
+    r"|stopped|waiting|local|remote|both|either|permit|deny|allow\w*|standard|basic|advanced|custom|sha\d*|md5|aes\w*|des|cbc|gcm|\w+-cbc|\w+-gcm|seconds?|minutes?|hours?|days?|bytes|packets"
+    r"|master|slave|primary|secondary|active|standby|backup|dynamic|static|unassigned|undefined|unspecified|inherited|legacy|ethernet|gigabitethernet|linux|windows|cisco|fortinet|extreme|juniper"
+    r"|using|via|from|with|this|that|these|there|can|may|will|only|see|use|total|number|version|unit|slot|module|chassis|supervisor|fabric|broadcast|point|transport|transparent"
+    r"|internal|external|public|private|client|initiator|responder|psk|rsa|eap|x?auth\w*|ikev[12]|udp|tcp|icmp", re.IGNORECASE)
+
+
+_FMC_DEFAULT_RE = re.compile("(?!" + _FMC_BUILTIN + ")", re.IGNORECASE)  # matches Cisco's own policy names
+
+
+def _maybe_name(word: str) -> bool:
+    if _ANY_PLACEHOLDER_RE.search(word):
+        return False
+    word = word.strip("\"'()[]<>*")
+    return (len(word) >= 3 and any(c.isalpha() for c in word) and word.lower() not in _CLI_WORDS
+            and not _DEFAULT_COLUMN_RE.fullmatch(word) and not _NOT_A_NAME_RE.fullmatch(word)
+            and not re.fullmatch(r"[\da-fA-F.:/x]+|\d[\w.:/%]*|.*/.*", word))
+
+
+def _find_review_words(f: _FileWorkingState, known: ColumnNames) -> Dict[int, List[str]]:
+    """Words that may be names, in output that no table rule recognised. Reads the text before names are replaced."""
+    out: Dict[int, List[str]] = {}
+    blob = "\n".join(f.lines)
+    starts = _line_starts(f.lines)
+    labelled: Set[int] = set()
+    _add_lines_with(":", blob, starts, labelled)
+    _add_lines_with("= ", blob, starts, labelled)
+    for i in sorted(labelled):
+        if f.nums[i] in known:
+            continue
+        line = f.lines[i]
+        words = [m.group("v").split()[0] for m in _NAME_LABEL_RE.finditer(line) if not _FMC_DEFAULT_RE.match(m.group("v"))]
+        shaped = _ANY_LABEL_RE.match(line)
+        if shaped and _SHAPED_NAME_RE.fullmatch(shaped.group("v")):
+            words.append(shaped.group("v"))
+        words = [w for w in words if _maybe_name(w)]
+        if words:
+            out[i] = words
+    header: List[Tuple[int, int]] = []  # name columns of the table we are in
+    last = -2
+    for i in _column_lines(blob, starts):
+        line = f.lines[i]
+        if f.nums[i] in known:
+            header, last = [], -2
+            continue
+        cells = [(m.start(), m.end(), m.group(0)) for m in _CELL_RE.finditer(line.expandtabs(8))]
+        titled = len(cells) >= 3 or all(w[0].isupper() for w in line.split())
+        if titled and not any(c.isdigit() for c in line) and _NAME_HEADING_RE.search(line) and ":" not in line:
+            header = [(a, cells[k + 1][0] if k + 1 < len(cells) else 1 << 30) for k, (a, _b, text) in enumerate(cells)
+                      if _NAME_HEADING_RE.search(text)]
+            last = i
+            continue
+        if f.lines[i + 1 : i + 2] and re.match(r"\s*[-=]{3}", f.lines[i + 1]):
+            continue  # headings of a table without a name column
+        if header and any(not x or x.isspace() for x in f.lines[last + 1 : i]) and i - last > 2:
+            header = []
+        words = []
+        for a, b, text in cells:
+            for left, right in header:
+                if a < right and b > left:
+                    words += [w for w in text.split()[:1] if _maybe_name(w)]
+            if len(cells) >= 3:
+                words += [w for w in text.split() if _SHAPED_NAME_RE.fullmatch(w) and _maybe_name(w)]
+        if words:
+            out.setdefault(i, []).extend(words)
+        if header:
+            last = i
+    return {f.nums[i]: words for i, words in out.items()}
+
+
+_MAX_REVIEW_PLACES = 10
+REVIEW_WARNING = "Needs review: the tool does not know this output layout, so a name may still be visible here."
+
+
+def _warn_unknown_layouts(run: _Run, f: _FileWorkingState, words: Dict[int, List[str]]) -> None:
+    """Warn about the words that are still there after sanitizing. Never repeats them."""
+    lines: List[int] = []
+    for idx, num in enumerate(f.nums):
+        if num in words and any(re.search(rf"(?<![\w\-]){re.escape(w)}(?![\w\-])", f.lines[idx]) for w in words[num]):
+            lines.append(num)
+    places: List[List[int]] = []
+    for num in lines:
+        if places and num - places[-1][1] <= 3:
+            places[-1][1] = num
+        else:
+            places.append([num, num])
+    for first, last in places[:_MAX_REVIEW_PLACES]:
+        where = f"{first}" if first == last else f"{first}-{last}"
+        run.warnings.append(f"{f.label}:{where}: {REVIEW_WARNING}")
+    if len(places) > _MAX_REVIEW_PLACES:
+        run.warnings.append(f"{f.label}: Needs review: {len(places) - _MAX_REVIEW_PLACES} more places like this, up to line {lines[-1]}.")
 
 
 def _pass3c_columns(run: _Run, f: _FileWorkingState, found: ColumnNames) -> None:
@@ -3186,6 +3363,7 @@ def sanitize_bundle(
     if mode == "standard":
         _collect_prefixes(run, files)
         columns = [_find_column_names(f) for f in files]
+        review = [_find_review_words(f, found) if f.vendor not in UNSUPPORTED_VENDORS else {} for f, found in zip(files, columns)]
         if mask_descriptions:
             for f in files:
                 _pass3a_descriptions(run, f)
@@ -3198,6 +3376,8 @@ def sanitize_bundle(
         for f in files:
             _pass3e_fqdns(run, f)
         _pass4_network_values(run, files)
+        for f, words in zip(files, review):
+            _warn_unknown_layouts(run, f, words)
     if smap.public_overflowed:
         run.warnings.append("More than 515 public /24 networks: the extra ones were mapped into 240.0.0.0/4.")
 

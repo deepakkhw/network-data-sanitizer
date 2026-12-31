@@ -819,6 +819,10 @@
         : keptPrivate(lastSanitize)
           ? "Leak check PASSED (0 findings). Real private IPv4 addresses were kept, as you chose. Human verification is still required."
           : "Leak check PASSED (0 findings). Human verification is still required.";
+      const places = reviewWarnings().length;
+      if (places > 0) {
+        leakBanner.textContent += ` Before you copy, check the output that the tool does not recognise: see "Needs review" below.`;
+      }
       leakBanner.className = "banner ok";
       setStripLeak("ok", "Leak Check: Passed (0)");
     } else if (pending > 0) {
@@ -893,6 +897,10 @@
       findingsBox.appendChild(row);
     });
     updateLeakStatus();
+  }
+
+  function reviewWarnings() {
+    return ((lastSanitize && lastSanitize.warnings) || []).filter((w) => String(w).includes("Needs review:"));
   }
 
   function renderWarnings(warnings) {

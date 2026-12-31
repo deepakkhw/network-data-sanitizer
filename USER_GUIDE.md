@@ -41,6 +41,7 @@ Only this PC can reach the app. But while it runs, anyone else signed in to the 
 ### 2. Check, then copy
 1. Read the message at the top:
    - **PASSED:** the tool found nothing left over. You still need to look.
+   - **PASSED, with "Needs review" lines under it:** the tool does not know the layout of that output, so a name may still be visible. Copying is not blocked. Look at the lines it gives; if you see a name, add it to the sensitive words and sanitize again.
    - **BLOCKED, vendor not supported:** the tool has no rules for this vendor, so passwords may remain that nothing points at. Read the whole output. Tick **I read it and accept the risk** only if every line is safe.
    - **BLOCKED:** some lines may still hold a secret. Click **Show line** for each one. If it is a real secret or name, add it to the sensitive words and sanitize again. Tick **Override** only if the line is safe, because it is exported exactly as shown.
 2. Read through the sanitized text. **Side-by-Side** compares it with the original. Search for the customer's name, site names and people's names.
@@ -110,7 +111,7 @@ The same secret always gets the same number within a run, so the AI can still sp
 
 **These can slip through, even when the leak check passes**
 - **Names in ordinary text.** In a log line such as `Call Jane Smith at Plum Bank Leeds`, nothing is masked unless you list the words.
-- **Names in commands the tool does not know.** The same applies: list the words.
+- **Names in commands the tool does not know.** The same applies: list the words. A "Needs review" warning points at many of these places, but not all of them.
 - **Phone numbers, ticket numbers and street addresses** outside descriptions and banners.
 - **A password that is an ordinary word**, in a command the tool does not know. Long random-looking values are flagged even there, but at least 1 in 4 random values of 16 characters, and most shorter ones, are missed.
 - **Everything in a description**, apart from addresses and names it already knows, if you untick Mask Descriptions.
